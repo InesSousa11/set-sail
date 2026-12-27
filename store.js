@@ -12,7 +12,7 @@ const Store = (() => {
 
   const blank = () => ({
     v: 2, profile: null, custom: [], dreams: {}, paused: {}, done: {}, skipped: {},
-    sessions: [], facts: [], books: [], bounty: 0, mood: 'bored', page: 0, active: null, news: false
+    sessions: [], facts: [], books: [], passages: [], reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
   const text = (v, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -72,8 +72,16 @@ const Store = (() => {
       page: Math.max(0, Number(b.page) || 0), pages: Math.max(0, Number(b.pages) || 0),
       by: /^\d{4}-\d{2}-\d{2}$/.test(b.by) ? b.by : '', borrowed: Boolean(b.borrowed), returned: Boolean(b.returned),
       thoughts: text(b.thoughts), cover: typeof b.cover === 'string' && b.cover.startsWith('data:image/') ? b.cover : '',
-      added: Number(b.added) || Date.now(), finished: Number(b.finished) || 0, tried: Boolean(b.tried)
+      added: Number(b.added) || Date.now(), finished: Number(b.finished) || 0, tried: Boolean(b.tried),
+      rating: [-1, 1, 2, 3, 4, 5].includes(b.rating) ? b.rating : 0 // -1 is "hated it"
     }));
+    data.passages = list(raw.passages).filter(p => text(p.text)).map(p => ({
+      id: text(p.id, 40) || uid(), bookId: text(p.bookId, 40), text: text(p.text, 3000),
+      page: Math.max(0, Number(p.page) || 0), date: Number(p.date) || Date.now()
+    }));
+    if (isObj(raw.reading) && text(raw.reading.bookId, 40)) {
+      data.reading = { bookId: text(raw.reading.bookId, 40), start: Number(raw.reading.start) || Date.now() };
+    }
     data.bounty = Math.max(0, Number(raw.bounty) || 0);
     if (MOODS.includes(raw.mood)) data.mood = raw.mood;
     data.page = Math.max(0, Number(raw.page) || 0);

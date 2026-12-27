@@ -68,6 +68,12 @@
     return el;
   }
 
+  function fromText(markup) {
+    const t = document.createElement('template');
+    t.innerHTML = markup.trim();
+    return t.content.firstChild;
+  }
+
   function svg(markup, box = '0 0 24 24', className = 'icon') {
     const t = document.createElement('template');
     t.innerHTML = `<svg class="${className}" viewBox="${box}" aria-hidden="true">${markup}</svg>`;
@@ -646,6 +652,14 @@
     return { places, hidden: SeaMap.UNKNOWN.map((_, i) => i).filter(i => !taken.has(i)) };
   }
 
+  // A message in a bottle is one of your own saved passages, a different one each day.
+  function bottleNote() {
+    if (!state.passages.length) return '';
+    const p = state.passages[Math.floor(chance(dayKey(Date.now())) * state.passages.length) % state.passages.length];
+    const book = findBook(p.bookId);
+    return `“${p.text.length > 220 ? `${p.text.slice(0, 217)}…` : p.text}”${book ? ` (${book.title})` : ''}`;
+  }
+
   function mapTab() {
     const goals = allGoals();
     const active = goals.filter(g => !state.paused[g.id]);
@@ -677,7 +691,7 @@
 
     // The map measures itself, so it is drawn once it is on the screen.
     afterRender.push(() => {
-      controls = SeaMap.mount(holder, { islands, hidden, shipAt: last && last.goalId }, mapView, {
+      controls = SeaMap.mount(holder, { islands, hidden, shipAt: last && last.goalId, bottle: bottleNote() }, mapView, {
         island: id => push({ name: 'goal', id }),
         mystery: spot => push({ name: 'mystery', spot })
       });
@@ -717,9 +731,24 @@
       h('span', { class: 'goal-info' }, h('b', {}, fill(quest.title)), h('span', { class: 'soft small' }, duration(quest.min))));
   }
 
+  function filmSection(goal) {
+    const list = goalMemories(goal.id);
+    return [
+      h('h2', {}, 'Your journey on film'),
+      list.length === 0 && h('p', { class: 'soft' }, 'Add your Day 1, even if it is rough. One day you will love watching it.'),
+      list.length >= 2 && h('div', { class: 'then-now' },
+        h('div', {}, thumb(list[0]), h('span', { class: 'small' }, `Then · ${Film.niceDate(list[0].date)}`)),
+        h('div', {}, thumb(list.at(-1)), h('span', { class: 'small' }, `Now · ${Film.niceDate(list.at(-1).date)}`))),
+      list.length > 0 && h('button', { class: 'cta', onclick: () => openFilm(list, `${goal.name}: my journey`) }, `Watch my film (${list.length})`),
+      list.length > 0 && h('div', { class: 'grid' }, list.slice().reverse().map(thumb)),
+      h('button', { class: 'ghost wide', onclick: () => addMemory(goal.id) }, '+ Add a video or photo')
+    ];
+  }
+
   function goalPage(page) {
     const goal = findGoal(page.id);
     if (!goal) { nav.stack.pop(); return mapTab(); }
+    if (goal.id === 'reading') return nookPage(goal, page);
     const minutes = minutesOf(goalSessions(goal.id));
     const rank = level(minutes);
     const list = goalMemories(goal.id);
@@ -752,16 +781,7 @@
           bar(rank.share),
           h('p', { class: 'soft small' }, rank.next ? `${duration(rank.left)} to ${rank.next}` : 'You reached the top rank.')),
 
-        goal.id === 'reading' && librarySection(),
-
-        h('h2', {}, 'Your journey on film'),
-        list.length === 0 && h('p', { class: 'soft' }, 'Add your Day 1, even if it is rough. One day you will love watching it.'),
-        list.length >= 2 && h('div', { class: 'then-now' },
-          h('div', {}, thumb(list[0]), h('span', { class: 'small' }, `Then · ${Film.niceDate(list[0].date)}`)),
-          h('div', {}, thumb(list.at(-1)), h('span', { class: 'small' }, `Now · ${Film.niceDate(list.at(-1).date)}`))),
-        list.length > 0 && h('button', { class: 'cta', onclick: () => openFilm(list, `${goal.name}: my journey`) }, `Watch my film (${list.length})`),
-        list.length > 0 && h('div', { class: 'grid' }, list.slice().reverse().map(thumb)),
-        h('button', { class: 'ghost wide', onclick: () => addMemory(goal.id) }, '+ Add a video or photo'),
+        filmSection(goal),
 
         facts
           ? [
@@ -846,7 +866,9 @@
     ];
   }
 
-  /* ---------- the library ---------- */
+  /* ---------- Book Island: the reading corner ---------- */
+
+  const RATINGS = [[5, 'Loved with my whole heart'], [4, 'Really liked'], [3, 'Good'], [2, 'Not really for me'], [1, 'A struggle'], [-1, 'Hated it']];
 
   function cover(book, size = '') {
     if (book.cover) return h('img', { class: `cover ${size}`, src: book.cover, alt: `Cover of ${book.title}` });
@@ -855,6 +877,10 @@
   }
 
   const colourOf = book => COVERS[Math.floor(chance(book.title) * COVERS.length) % COVERS.length];
+  const passagesOf = id => state.passages.filter(p => p.bookId === id);
+  const toReturn = book => book.borrowed && !book.returned;
+  const openBook = (book, edit) => push({ name: 'book', id: book.id, edit });
+  const readBook = book => push({ name: 'read', id: book.id });
 
   // A kind nudge towards a date, never a countdown.
   function pace(book) {
@@ -874,6 +900,7 @@
     book.status = 'read';
     book.finished = Date.now();
     if (book.pages) book.page = book.pages;
+    if (state.reading && state.reading.bookId === book.id) state.reading = null;
     state.sessions.unshift({
       id: Store.uid(), date: Date.now(), goalId: 'reading', questId: '', title: `Finished ${book.title}`,
       story: `You finished ${book.title}${book.author ? ` by ${book.author}` : ''}.`,
@@ -885,9 +912,91 @@
     render();
   }
 
-  const openBook = book => push({ name: 'book', id: book.id });
+  // The screen stays on while you read, so the fire and rain carry on.
+  let wake = null;
+  function keepAwake() {
+    if (!wake && navigator.wakeLock) navigator.wakeLock.request('screen').then(lock => { wake = lock; }).catch(() => {});
+  }
+  function letSleep() {
+    if (wake) wake.release().catch(() => {});
+    wake = null;
+  }
 
-  const toReturn = book => book.borrowed && !book.returned;
+  function nookHeader() {
+    const scene = fromText(Cozy.scene());
+    const label = () => (Cozy.playing ? 'Sound on' : 'Rain and fire');
+    const sound = h('button', { class: 'sound', 'aria-pressed': String(Cozy.playing) }, label());
+    sound.addEventListener('click', () => {
+      if (Cozy.playing) Cozy.stop(); else Cozy.start();
+      sound.setAttribute('aria-pressed', String(Cozy.playing));
+      sound.textContent = label();
+    });
+    return h('div', { class: 'nook-scene' }, scene, backButton(), sound);
+  }
+
+  function ratingPicker(book, draft) {
+    const rate = value => {
+      book.rating = book.rating === value ? 0 : value;
+      if (draft) draft.rating = book.rating;
+      save();
+      render();
+    };
+    return h('div', { class: 'rating', role: 'group', 'aria-label': 'Your rating' },
+      [1, 2, 3, 4, 5].map(n => h('button', {
+        type: 'button', class: book.rating >= n ? 'star on' : 'star', 'aria-label': `${n} ${n === 1 ? 'star' : 'stars'}`,
+        'aria-pressed': String(book.rating === n), onclick: () => rate(n)
+      }, '★')),
+      h('button', { type: 'button', class: 'hated', 'aria-pressed': String(book.rating === -1), onclick: () => rate(-1) }, 'Hated it'));
+  }
+
+  function quote(passage, showBook) {
+    const book = findBook(passage.bookId);
+    return h('blockquote', { class: 'quote' },
+      h('p', {}, passage.text),
+      h('footer', {},
+        h('span', {}, [showBook && book && book.title, passage.page && `page ${passage.page}`].filter(Boolean).join(' · ')),
+        h('button', {
+          class: 'link',
+          onclick: () => {
+            if (!confirm('Delete this passage?')) return;
+            state.passages = state.passages.filter(p => p.id !== passage.id);
+            save();
+            render();
+          }
+        }, 'Delete')));
+  }
+
+  // What you type is remembered on the page, so nothing is lost if it redraws.
+  function passageForm(book, page) {
+    const text = h('textarea', { maxlength: 3000, 'aria-label': 'Passage', placeholder: 'The words you want to keep…' });
+    const number = h('input', { type: 'number', inputmode: 'numeric', min: 0 });
+    text.value = page.passage || '';
+    number.value = page.passagePage || '';
+    text.addEventListener('input', () => { page.passage = text.value; });
+    number.addEventListener('input', () => { page.passagePage = number.value; });
+    return h('form', {
+      class: 'passage-form',
+      onsubmit: e => {
+        e.preventDefault();
+        if (!text.value.trim()) { text.focus(); return; }
+        state.passages.unshift({
+          id: Store.uid(), bookId: book.id, text: text.value.trim(),
+          page: Math.max(0, Number(number.value) || 0), date: Date.now()
+        });
+        page.passage = page.passagePage = '';
+        save();
+        render();
+      }
+    },
+      text,
+      h('label', {}, 'Page (optional)', number),
+      h('p', { class: 'soft small' }, 'On iPhone you can tap in the box and choose “Scan Text” to capture it from the page.'),
+      h('button', { type: 'submit', class: 'ghost' }, 'Keep this passage'));
+  }
+
+  const onShelf = book => h('button', {
+    class: 'plain on-shelf', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book)
+  }, cover(book, 'shelved'));
 
   function bookRow(book) {
     return h('div', { class: 'path-row' },
@@ -899,40 +1008,127 @@
   }
 
   function bookNow(book) {
-    return h('article', { class: 'card book-now' },
-      h('button', { class: 'plain', 'aria-label': `Open ${book.title}`, onclick: () => openBook(book) }, cover(book)),
-      h('div', { class: 'goal-info' },
-        h('b', {}, book.title),
-        h('span', { class: 'soft small' }, book.author),
-        toReturn(book) && h('span', { class: 'tag' }, 'Borrowed: give it back'),
-        book.pages > 0 && [bar(book.page / book.pages), h('span', { class: 'soft small' }, `Page ${book.page} of ${book.pages}`)],
-        pace(book) && h('span', { class: 'small' }, pace(book)),
-        h('div', { class: 'row' },
-          h('button', { class: 'ghost', onclick: () => openBook(book) }, 'Update'),
-          h('button', { class: 'ghost', onclick: () => finishBook(book) }, 'Finished it'))));
+    return h('article', { class: 'card' },
+      h('div', { class: 'book-now' },
+        h('button', { class: 'plain', 'aria-label': `Open ${book.title}`, onclick: () => openBook(book) }, cover(book)),
+        h('div', { class: 'goal-info' },
+          h('span', { class: 'soft small' }, 'On the armchair'),
+          h('b', {}, book.title),
+          h('span', { class: 'soft small' }, book.author),
+          toReturn(book) && h('span', { class: 'tag' }, 'Borrowed: give it back'),
+          book.pages > 0 && [bar(book.page / book.pages), h('span', { class: 'soft small' }, `Page ${book.page} of ${book.pages}`)],
+          pace(book) && h('span', { class: 'small' }, pace(book)))),
+      h('button', { class: 'cta', onclick: () => readBook(book) }, 'Read by the fire'),
+      h('div', { class: 'row' },
+        h('button', { class: 'ghost', onclick: () => openBook(book, true) }, 'Update'),
+        h('button', { class: 'ghost', onclick: () => finishBook(book) }, 'Finished it')));
   }
 
-  const onShelf = book => h('button', {
-    class: 'plain on-shelf', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book)
-  }, cover(book, 'shelved'));
-
-  function librarySection() {
+  function nookPage(goal, page) {
     const now = readingNow();
     const want = state.books.filter(b => b.status === 'want');
     const read = state.books.filter(b => b.status === 'read');
-    const lent = read.filter(toReturn);
+    const unrated = read.filter(b => !b.rating);
+    const rated = RATINGS.map(([value, label]) => ({ value, label, books: read.filter(b => b.rating === value) }));
+    const reading = state.reading && findBook(state.reading.bookId);
+    const count = state.passages.length;
+    const passage = count ? state.passages[(Math.floor(chance(dayKey(Date.now())) * count) + (page.turn || 0)) % count] : null;
+    const shelf = (title, books) => [h('h3', { class: 'shelf-title' }, title), h('div', { class: 'shelf' }, books.map(onShelf))];
+    const tally = (number, words) => h('div', {}, h('b', {}, number), h('span', {}, words));
+    const next = nextLesson(goal);
+
     return [
-      h('h2', {}, 'My library'),
-      state.books.length
-        ? h('p', { class: 'soft small' }, `${read.length} read · ${now.length} on the go · ${want.length} waiting`)
-        : h('p', { class: 'soft' }, 'Your shelf is empty. Add the books you have read and the ones you want to.'),
-      now.map(bookNow),
-      want.length > 0 && [h('h3', { class: 'shelf-title' }, 'Want to read'), want.map(bookRow)],
-      read.length > 0 && [h('h3', { class: 'shelf-title' }, 'Read'), h('div', { class: 'shelf' }, read.map(onShelf))],
-      lent.map(book => h('p', { class: 'small tag' }, `${book.title} is borrowed. Remember to give it back.`)),
-      h('div', { class: 'row' },
-        h('button', { class: 'ghost', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
-        h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list'))
+      nookHeader(),
+      h('div', { class: 'nook' },
+        h('h1', {}, 'Book Island'),
+        h('div', { class: 'tally' },
+          tally(read.length, read.length === 1 ? 'book read' : 'books read'),
+          tally(count, count === 1 ? 'passage kept' : 'passages kept'),
+          tally(duration(minutesOf(goalSessions('reading'))), 'by the fire')),
+        reading && h('button', { class: 'cta', onclick: () => readBook(reading) }, `Back to ${reading.title}`),
+        now.map(bookNow),
+        !state.books.length && h('p', { class: 'soft' }, 'Your shelf is empty. Add the books you have read and the ones you want to.'),
+        passage && h('div', { class: 'card' },
+          h('b', { class: 'accent' }, 'From your shelf'),
+          quote(passage, true),
+          count > 1 && h('button', { class: 'link center', onclick: () => { page.turn = (page.turn || 0) + 1; render(); } }, 'Another one')),
+
+        read.length > 0 && [
+          h('h2', {}, 'My bookshelf'),
+          h('div', { class: 'stars-summary' }, rated.map(r => h('span', { class: r.books.length ? '' : 'none' },
+            h('b', {}, r.value === -1 ? 'Hated' : `${r.value}★`), r.books.length))),
+          rated.filter(r => r.books.length).map(r => shelf(r.value === -1 ? r.label : `${'★'.repeat(r.value)}  ${r.label}`, r.books)),
+          unrated.length > 0 && shelf('Not rated yet: tap a book to rate it', unrated)
+        ],
+        want.length > 0 && [h('h2', {}, 'Waiting for you'), want.map(bookRow)],
+        read.filter(toReturn).map(book => h('p', { class: 'tag' }, `${book.title} is borrowed. Remember to give it back.`)),
+        h('div', { class: 'row' },
+          h('button', { class: 'ghost', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
+          h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list')),
+        count > 0 && h('button', { class: 'ghost wide', onclick: () => push({ name: 'passages' }) }, `All my passages (${count})`),
+
+        h('details', { class: 'card' }, h('summary', {}, 'Reading quests'),
+          goal.lessons.map((l, i) => pathRow(goal, l, state.done[l.id] ? '✓' : i + 1,
+            state.done[l.id] ? 'done' : next && next.id === l.id ? 'next' : '')),
+          goal.practice.map(p => pathRow(goal, p, '↻', ''))),
+        h('details', { class: 'card' }, h('summary', {}, 'Photos and videos'), filmSection(goal)),
+        h('button', {
+          class: 'link center',
+          onclick: () => {
+            if (state.paused[goal.id]) delete state.paused[goal.id]; else state.paused[goal.id] = true;
+            save();
+            render();
+          }
+        }, state.paused[goal.id] ? 'Bring this island back' : 'Put this island away'))
+    ];
+  }
+
+  /* ---------- reading by the fire ---------- */
+
+  function endReading(book, reached) {
+    const minutes = Math.min(240, Math.max(1, Math.round((Date.now() - state.reading.start) / 60000)));
+    state.reading = null;
+    if (Number(reached) > 0) book.page = book.pages ? Math.min(Number(reached), book.pages) : Number(reached);
+    state.sessions.unshift({
+      id: Store.uid(), date: Date.now(), goalId: 'reading', questId: 'read', title: `Read ${book.title}`,
+      story: `You read ${book.title} for ${duration(minutes)}.`, minutes, note: '', feeling: '', bookId: book.id
+    });
+    state.bounty += minutes * Store.PER_MINUTE;
+    save();
+    if (book.pages && book.page >= book.pages) { finishBook(book); return; }
+    nav.stack = [{ name: 'goal', id: 'reading' }];
+    render();
+  }
+
+  function readPage(page) {
+    const book = findBook(page.id);
+    if (!book) { nav.stack = [{ name: 'goal', id: 'reading' }]; return goalPage(nav.stack[0]); }
+    if (!state.reading || state.reading.bookId !== book.id) {
+      state.reading = { bookId: book.id, start: Date.now() };
+      save();
+    }
+    keepAwake();
+    const reached = h('input', { type: 'number', inputmode: 'numeric', min: 0 });
+    reached.value = page.reached ?? (book.page || '');
+    reached.addEventListener('input', () => { page.reached = reached.value; });
+
+    return [
+      nookHeader(),
+      h('div', { class: 'nook center-text' },
+        h('h1', {}, 'Put the phone down'),
+        h('p', { class: 'soft' }, `Enjoy ${book.title}. I’ll keep the time.`),
+        h('div', { class: 'center' }, cover(book, 'big')),
+        page.ending
+          ? [
+            h('label', {}, 'Page you reached (optional)', reached),
+            h('button', { class: 'cta', onclick: () => endReading(book, reached.value) }, 'Save my reading'),
+            h('button', { class: 'link center', onclick: () => { page.ending = false; render(); } }, 'Not done yet')
+          ]
+          : h('button', { class: 'cta', onclick: () => { page.ending = true; render(); } }, 'I’m done reading'),
+        h('details', { class: 'card', open: page.adding, ontoggle: e => { page.adding = e.target.open; } },
+          h('summary', {}, 'Keep a passage'), passageForm(book, page)),
+        passagesOf(book.id).slice(0, 1).map(p => quote(p, false)),
+        h('button', { class: 'link center', onclick: () => { state.reading = null; save(); pop(); } }, 'Don’t count this time'))
     ];
   }
 
@@ -1037,7 +1233,7 @@
     if (page.id && !book) { nav.stack.pop(); return mapTab(); }
     page.draft = page.draft || (book ? { ...book } : {
       title: '', author: '', status: 'want', page: 0, pages: 0, by: '',
-      borrowed: false, returned: false, thoughts: '', cover: '', tried: false
+      borrowed: false, returned: false, thoughts: '', cover: '', tried: false, rating: 0
     });
     const d = page.draft;
     const bind = (key, el) => {
@@ -1053,68 +1249,87 @@
     };
     const title = bind('title', h('input', { type: 'text', maxlength: 120 }));
 
-    return [
-      pageHead(book ? 'Your book' : 'New book'),
-      h('form', {
-        class: 'pad',
-        onsubmit: e => {
-          e.preventDefault();
-          if (!d.title.trim()) { title.focus(); return; }
-          d.title = d.title.trim();
-          if (d.pages && d.page > d.pages) d.page = d.pages;
-          if (book && (book.title !== d.title || book.author !== d.author) && !d.cover) d.tried = false;
-          if (book) Object.assign(book, d);
-          else state.books.push({ ...d, id: Store.uid(), added: Date.now(), finished: 0 });
+    const form = h('form', {
+      class: 'book-form',
+      onsubmit: e => {
+        e.preventDefault();
+        if (!d.title.trim()) { title.focus(); return; }
+        d.title = d.title.trim();
+        if (d.pages && d.page > d.pages) d.page = d.pages;
+        if (book && (book.title !== d.title || book.author !== d.author) && !d.cover) d.tried = false;
+        if (book) Object.assign(book, d);
+        else state.books.push({ ...d, id: Store.uid(), added: Date.now(), finished: 0 });
+        save();
+        pop();
+      }
+    },
+      h('div', { class: 'book-top' },
+        !book && cover(d.title ? d : { ...d, title: 'Your book' }, 'big'),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'ghost', disabled: page.looking, onclick: () => showCovers(page) }, page.looking ? 'Looking…' : 'Choose a cover'),
+          h('button', { type: 'button', class: 'ghost', onclick: () => pickCover(d) }, 'Use my photo')),
+        page.covers && page.covers.length > 0 && h('div', { class: 'cover-choices' }, page.covers.map((id, i) =>
+          h('button', { type: 'button', class: 'plain', 'aria-label': `Cover ${i + 1}`, onclick: () => useCover(page, id) },
+            h('img', { src: Covers.address(id, 'M'), alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: e => e.target.parentElement.remove() }))))),
+      h('label', {}, 'Title', title),
+      h('label', {}, 'Author', bind('author', h('input', { type: 'text', maxlength: 80 }))),
+      h('p', { class: 'label' }, 'Where is it?'),
+      h('div', { class: 'choices' }, [['want', 'Want to read'], ['reading', 'Reading'], ['read', 'Read']].map(([value, label]) =>
+        h('button', { type: 'button', 'aria-pressed': String(d.status === value), onclick: () => { d.status = value; render(); } }, label))),
+      !book && d.status === 'read' && ratingPicker(d),
+      d.status === 'reading' && [
+        h('div', { class: 'row' },
+          h('label', {}, 'Page I am on', bind('page', h('input', { type: 'number', inputmode: 'numeric', min: 0 }))),
+          h('label', {}, 'Pages in it', bind('pages', h('input', { type: 'number', inputmode: 'numeric', min: 0 })))),
+        h('label', {}, 'Hope to finish by (optional)', bind('by', h('input', { type: 'date' })))
+      ],
+      tick('borrowed', 'Borrowed: I need to give it back'),
+      d.borrowed && d.status === 'read' && tick('returned', 'I gave it back'),
+      h('label', {}, 'My thoughts (optional)', bind('thoughts', h('textarea', { maxlength: 2000 }))),
+      h('button', { type: 'submit', class: 'cta' }, 'Save book'),
+      book && h('button', {
+        type: 'button', class: 'link center',
+        onclick: () => {
+          if (!confirm(`Remove “${book.title}” and its passages from your library?`)) return;
+          state.books = state.books.filter(b => b.id !== book.id);
+          state.passages = state.passages.filter(p => p.bookId !== book.id);
+          if (state.reading && state.reading.bookId === book.id) state.reading = null;
           save();
           pop();
         }
-      },
-        h('div', { class: 'book-top' },
-          cover(d.title ? d : { ...d, title: 'Your book' }, 'big'),
-          h('div', { class: 'row' },
-            h('button', { type: 'button', class: 'ghost', disabled: page.looking, onclick: () => showCovers(page) }, page.looking ? 'Looking…' : 'Choose a cover'),
-            h('button', { type: 'button', class: 'ghost', onclick: () => pickCover(d) }, 'Use my photo')),
-          page.covers && page.covers.length > 0 && h('div', { class: 'cover-choices' }, page.covers.map((id, i) =>
-            h('button', { type: 'button', class: 'plain', 'aria-label': `Cover ${i + 1}`, onclick: () => useCover(page, id) },
-              h('img', { src: Covers.address(id, 'M'), alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: e => e.target.parentElement.remove() }))))),
-        h('label', {}, 'Title', title),
-        h('label', {}, 'Author', bind('author', h('input', { type: 'text', maxlength: 80 }))),
-        h('p', { class: 'label' }, 'Where is it?'),
-        h('div', { class: 'choices' }, [['want', 'Want to read'], ['reading', 'Reading'], ['read', 'Read']].map(([value, label]) =>
-          h('button', { type: 'button', 'aria-pressed': String(d.status === value), onclick: () => { d.status = value; render(); } }, label))),
-        d.status === 'reading' && [
-          h('div', { class: 'row' },
-            h('label', {}, 'Page I am on', bind('page', h('input', { type: 'number', inputmode: 'numeric', min: 0 }))),
-            h('label', {}, 'Pages in it', bind('pages', h('input', { type: 'number', inputmode: 'numeric', min: 0 })))),
-          h('label', {}, 'Hope to finish by (optional)', bind('by', h('input', { type: 'date' })))
+      }, 'Remove from library'));
+
+    return [
+      pageHead(book ? 'Your book' : 'New book'),
+      h('div', { class: 'pad' },
+        book && [
+          h('div', { class: 'book-top' }, cover({ ...book, cover: d.cover }, 'big'), h('b', { class: 'book-name' }, book.title), h('span', { class: 'soft' }, book.author)),
+          h('p', { class: 'label center-text' }, 'What did you think of it?'),
+          ratingPicker(book, d),
+          h('h2', {}, 'Passages worth keeping'),
+          passagesOf(book.id).map(p => quote(p, false)),
+          passageForm(book, page)
         ],
-        tick('borrowed', 'Borrowed: I need to give it back'),
-        d.borrowed && d.status === 'read' && tick('returned', 'I gave it back'),
-        h('label', {}, 'What did you think? (optional)', bind('thoughts', h('textarea', { maxlength: 2000 }))),
-        h('button', { type: 'submit', class: 'cta' }, 'Save book'),
-        book && h('button', {
-          type: 'button', class: 'link center',
-          onclick: () => {
-            if (!confirm(`Remove “${book.title}” from your library?`)) return;
-            state.books = state.books.filter(b => b.id !== book.id);
-            save();
-            pop();
-          }
-        }, 'Remove from library'))
+        book
+          ? h('details', { class: 'card', open: page.edit, ontoggle: e => { page.edit = e.target.open; } },
+            h('summary', {}, 'Details, pages and cover'), form)
+          : form)
     ];
   }
 
-  // One book a line:  Title | Author | read, reading or want | borrowed | by 2027-01-31
+  // One book a line:  Title | Author | read, reading or want | 5 stars or hated | borrowed | by 2027-01-31
   function parseBooks(text) {
     return text.split('\n').slice(0, 200)
       .map(line => line.split('|').map(part => part.trim()))
       .filter(parts => parts[0] && !parts[0].startsWith('```'))
       .map(([title, author = '', status = '', ...more]) => {
         const by = more.map(x => /^by (\d{4}-\d{2}-\d{2})$/i.exec(x)).find(Boolean);
+        const stars = more.map(x => /^([1-5]) ?stars?$/i.exec(x)).find(Boolean);
         return {
           id: Store.uid(), title: title.slice(0, 120), author: author.slice(0, 80),
           status: /^(read|finished|done)$/i.test(status) ? 'read' : /^(reading|current)$/i.test(status) ? 'reading' : 'want',
           page: 0, pages: 0, by: by ? by[1] : '', borrowed: more.some(x => /^(borrowed|lent)$/i.test(x)),
+          rating: more.some(x => /^hated$/i.test(x)) ? -1 : stars ? Number(stars[1]) : 0,
           returned: false, thoughts: '', cover: '', tried: false, added: Date.now(), finished: 0
         };
       });
@@ -1150,11 +1365,9 @@
   function finishedPage(page) {
     const book = findBook(page.id);
     if (!book) { nav.stack = []; return todayTab(); }
-    const thoughts = h('textarea', { maxlength: 2000, oninput: () => { book.thoughts = thoughts.value.trim(); save(); } });
-    thoughts.value = book.thoughts;
     return [
-      artImage('reading', 'done-art'),
-      h('div', { class: 'sheet center-text' },
+      nookHeader(),
+      h('div', { class: 'nook center-text' },
         h('h1', {}, 'You finished it!'),
         h('div', { class: 'center' }, cover(book, 'big')),
         h('p', {}, book.author ? `${book.title} by ${book.author}` : book.title),
@@ -1162,11 +1375,24 @@
         toReturn(book) && h('div', { class: 'need' },
           h('b', {}, 'Time to give it back'),
           h('button', { class: 'ghost', onclick: () => { book.returned = true; save(); render(); } }, 'I gave it back')),
-        h('label', {}, 'What did you think? (optional)', thoughts),
+        h('p', { class: 'label' }, 'How was it?'),
+        ratingPicker(book),
+        h('details', { class: 'card', open: page.adding, ontoggle: e => { page.adding = e.target.open; } },
+          h('summary', {}, 'Keep a passage from it'), passageForm(book, page)),
         h('button', {
           class: 'cta',
           onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading' }]; render(); }
-        }, 'See my shelf'))
+        }, 'Put it on my shelf'))
+    ];
+  }
+
+  function passagesPage() {
+    return [
+      pageHead('My passages'),
+      h('div', { class: 'pad' },
+        state.passages.length
+          ? state.passages.map(p => quote(p, true))
+          : h('p', { class: 'soft' }, 'Nothing kept yet. Open a book and keep the words you love.'))
     ];
   }
 
@@ -1408,7 +1634,8 @@
   const PAGES = {
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
-    book: bookPage, addbooks: addBooksPage, finished: finishedPage, mystery: mysteryPage, away: awayPage
+    book: bookPage, addbooks: addBooksPage, finished: finishedPage, mystery: mysteryPage, away: awayPage,
+    read: readPage, passages: passagesPage
   };
 
   function render() {
@@ -1422,6 +1649,13 @@
       pageUrls = [];
     }
     const scroll = window.scrollY;
+
+    // Book Island has its own warm, lamp-lit look.
+    const cozy = Boolean(page) && (['read', 'book', 'passages', 'finished', 'addbooks'].includes(page.name) ||
+      (page.name === 'goal' && page.id === 'reading'));
+    document.body.classList.toggle('cozy', cozy);
+    if (!cozy) Cozy.stop();
+    if (!page || page.name !== 'read') letSleep();
 
     const content = !state.profile ? onboarding() : page ? PAGES[page.name](page) : TABS[nav.tab]();
     view.className = !state.profile ? 'welcome' : page ? `page page-${page.name}` : `tab tab-${nav.tab}`;
