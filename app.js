@@ -700,7 +700,7 @@
     return [
       h('div', { class: 'top-title' },
         h('h1', {}, 'Your sea map'),
-        h('p', { class: 'soft small' }, 'Drag and pinch to explore. Tap the fog to discover.'),
+        h('p', { class: 'soft small' }, 'Drag and pinch to explore. Tap a dashed island to discover it.'),
         paused.length > 0 && h('button', { class: 'link', onclick: () => push({ name: 'away' }) }, `Put away (${paused.length})`)),
       holder
     ];
@@ -710,11 +710,11 @@
     return [
       h('div', { class: 'hero' }, artImage('summit', 'hero-art'), backButton()),
       h('div', { class: 'sheet center-text' },
-        h('h1', {}, 'An island in the fog'),
+        h('h1', {}, 'An uncharted island'),
         h('p', {}, 'You have not discovered this one yet. One day something will catch your eye, and it will have a name.'),
         h('p', { class: 'soft' }, 'No rush. Not knowing is part of the voyage.'),
         h('button', { class: 'cta', onclick: () => replace({ name: 'newgoal', spot: page.spot }) }, 'I know what this is'),
-        h('button', { class: 'link center', onclick: pop }, 'Leave it in the fog'))
+        h('button', { class: 'link center', onclick: pop }, 'Leave it uncharted'))
     ];
   }
 
