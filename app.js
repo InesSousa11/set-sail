@@ -636,15 +636,20 @@
         total > 0 && bar(lessonsDone(goal) / total)));
   }
 
-  // Where each goal sits on the sea. Your own goals take the place of a hidden island.
+  // Each kind of goal has its own sea. What fits none of them lies on the Grand Line.
+  const KINDS = { piano: 'creativity', watercolour: 'creativity', reading: 'mind', curiosity: 'mind', magic: 'hands', sewing: 'hands', explore: 'line' };
+  const seaOf = goal => (goal.custom ? state.custom.find(c => c.id === goal.id).sea || 'line' : KINDS[goal.id]);
+
+  // Where each goal lies. Your own goals take the place of an undiscovered island in their sea.
   function seaPlaces() {
     const taken = new Set();
     const places = {};
-    const free = () => SeaMap.UNKNOWN.findIndex((_, i) => !taken.has(i));
     allGoals().forEach(goal => {
       if (!goal.custom) { places[goal.id] = SeaMap.KNOWN[goal.id]; return; }
       const chosen = state.custom.find(c => c.id === goal.id).spot;
-      let spot = chosen >= 0 && chosen < SeaMap.UNKNOWN.length && !taken.has(chosen) ? chosen : free();
+      const fits = i => !taken.has(i) && SeaMap.UNKNOWN[i] && SeaMap.UNKNOWN[i].sea === seaOf(goal);
+      let spot = fits(chosen) ? chosen : SeaMap.UNKNOWN.findIndex((_, i) => fits(i));
+      if (spot < 0) spot = SeaMap.UNKNOWN.findIndex((_, i) => !taken.has(i));
       if (spot < 0) spot = 0;
       taken.add(spot);
       places[goal.id] = SeaMap.UNKNOWN[spot];
@@ -663,7 +668,6 @@
   function mapTab() {
     const goals = allGoals();
     const active = goals.filter(g => !state.paused[g.id]);
-    const paused = goals.filter(g => state.paused[g.id]);
     const last = state.sessions.find(s => active.some(g => g.id === s.goalId));
     const { places, hidden } = seaPlaces();
 
@@ -673,7 +677,8 @@
       const rank = level(minutesOf(goalSessions(goal.id))).name;
       const stage = total && done === total ? 3 : total && done * 2 >= total ? 2 : done || goalSessions(goal.id).length ? 1 : 0;
       return {
-        id: goal.id, art: goal.art, stage, name: goal.place || `${goal.name} Isle`, ...places[goal.id],
+        id: goal.id, art: goal.art, stage, about: goal.name, sea: seaOf(goal),
+        name: goal.place || `${goal.name} Isle`, x: places[goal.id].x, y: places[goal.id].y,
         sub: goal.id === 'reading' && state.books.length
           ? `${state.books.filter(b => b.status === 'read').length} books read`
           : total ? `${rank} · ${done}/${total}` : rank
@@ -681,41 +686,18 @@
     });
 
     const holder = h('div', { class: 'map-wrap' });
-    let controls = null;
-    const tool = (label, icon, action) => h('button', { class: 'round', 'aria-label': label, onclick: () => controls && action() }, svg(icon));
-    const line = d => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
-    holder.append(h('div', { class: 'map-tools' },
-      tool('Zoom in', line('M12 5v14M5 12h14'), () => controls.zoomIn()),
-      tool('Zoom out', line('M5 12h14'), () => controls.zoomOut()),
-      tool('Back to my islands', line('M4 11l8-7l8 7v9H4z'), () => controls.recentre())));
-
     // The map measures itself, so it is drawn once it is on the screen.
     afterRender.push(() => {
-      controls = SeaMap.mount(holder, { islands, hidden, shipAt: last && last.goalId, bottle: bottleNote() }, mapView, {
+      SeaMap.mount(holder, {
+        islands, hidden, shipAt: last && last.goalId, bottle: bottleNote(), away: goals.length - active.length
+      }, mapView, {
         island: id => push({ name: 'goal', id }),
-        mystery: spot => push({ name: 'mystery', spot })
+        mystery: spot => push({ name: 'newgoal', spot, sea: SeaMap.UNKNOWN[spot].sea }),
+        add: () => push({ name: 'newgoal' }),
+        away: () => push({ name: 'away' })
       });
     });
-
-    return [
-      h('div', { class: 'top-title' },
-        h('h1', {}, 'Your sea map'),
-        h('p', { class: 'soft small' }, 'Drag and pinch to explore. Tap a dashed island to discover it.'),
-        paused.length > 0 && h('button', { class: 'link', onclick: () => push({ name: 'away' }) }, `Put away (${paused.length})`)),
-      holder
-    ];
-  }
-
-  function mysteryPage(page) {
-    return [
-      h('div', { class: 'hero' }, artImage('summit', 'hero-art'), backButton()),
-      h('div', { class: 'sheet center-text' },
-        h('h1', {}, 'An uncharted island'),
-        h('p', {}, 'You have not discovered this one yet. One day something will catch your eye, and it will have a name.'),
-        h('p', { class: 'soft' }, 'No rush. Not knowing is part of the voyage.'),
-        h('button', { class: 'cta', onclick: () => replace({ name: 'newgoal', spot: page.spot }) }, 'I know what this is'),
-        h('button', { class: 'link center', onclick: pop }, 'Leave it uncharted'))
-    ];
+    return [holder];
   }
 
   function awayPage() {
@@ -829,6 +811,7 @@
 
   function newGoalPage(page) {
     page.art = page.art || 'summit';
+    page.sea = page.sea || 'line';
     page.values = page.values || { name: '', dream: '', steps: '' };
     const field = (key, el) => {
       el.value = page.values[key];
@@ -847,7 +830,7 @@
           if (!name.value.trim()) { name.focus(); return; }
           const id = `c_${Store.uid()}`;
           state.custom.push({
-            id, name: name.value.trim(), dream: dream.value.trim(), art: page.art, spot: page.spot ?? -1,
+            id, name: name.value.trim(), dream: dream.value.trim(), art: page.art, spot: page.spot ?? -1, sea: page.sea,
             steps: steps.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 30)
           });
           save();
@@ -856,6 +839,11 @@
       },
         h('label', {}, 'What do you want to be great at?', name),
         h('label', {}, 'What does great look like?', dream),
+        h('p', { class: 'label' }, 'Which sea does it belong to?'),
+        h('div', { class: 'sea-pick' }, Object.entries(SeaMap.SEAS).map(([id, s]) => h('button', {
+          type: 'button', 'aria-pressed': String(page.sea === id),
+          onclick: () => { page.sea = id; page.spot = -1; render(); }
+        }, h('b', {}, s.kind), h('span', {}, s.sea)))),
         h('p', { class: 'label' }, 'Pick a picture'),
         h('div', { class: 'art-choices' }, ARTS.map(art => h('button', {
           type: 'button', 'aria-pressed': String(page.art === art), 'aria-label': art,
@@ -1634,7 +1622,7 @@
   const PAGES = {
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
-    book: bookPage, addbooks: addBooksPage, finished: finishedPage, mystery: mysteryPage, away: awayPage,
+    book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
     read: readPage, passages: passagesPage
   };
 

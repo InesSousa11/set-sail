@@ -52,6 +52,7 @@ const Store = (() => {
         id: c.id, name: text(c.name, 40), dream: text(c.dream, 160),
         art: ARTS.includes(c.art) ? c.art : 'summit',
         spot: Number.isInteger(c.spot) ? c.spot : -1,
+        sea: ['mind', 'creativity', 'hands', 'movement', 'line'].includes(c.sea) ? c.sea : 'line',
         steps: (Array.isArray(c.steps) ? c.steps : []).map(s => text(s, 80)).filter(Boolean).slice(0, 30)
       }));
     data.dreams = pick(raw.dreams, v => text(v, 160));
