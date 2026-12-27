@@ -19,7 +19,7 @@ function q(id, title, min, moods, need, moves, story, extra) {
 
 const GOALS = [
   {
-    id: 'piano', name: 'Piano', art: 'piano', dream: 'Become a great pianist', media: 'video',
+    id: 'piano', name: 'Piano', place: 'Piano Cove', art: 'piano', dream: 'Become a great pianist', media: 'video',
     lessons: [
       q('piano-1', 'Choose your song', 15, 'bored curious creative', 'PianoApp on your phone', [
         ['Dream first', 'Think of {song}. Imagine playing it on a public piano with friends around.'],
@@ -94,7 +94,7 @@ const GOALS = [
     ]
   },
   {
-    id: 'reading', name: 'Reading', art: 'reading', dream: 'Be someone full of stories', media: 'photo',
+    id: 'reading', name: 'Reading', place: 'Book Island', art: 'reading', dream: 'Be someone full of stories', media: 'photo',
     lessons: [
       q('story-1', 'Ten quiet pages', 15, 'bored tired', '{book}', [
         ['Hide the phone', 'Start the quest, then put the phone in another room.'],
@@ -144,7 +144,7 @@ const GOALS = [
     ]
   },
   {
-    id: 'magic', name: 'Magic', art: 'magic', dream: 'Amaze myself with five tricks', media: 'video',
+    id: 'magic', name: 'Magic', place: 'Magic Reef', art: 'magic', dream: 'Amaze myself with five tricks', media: 'video',
     lessons: [
       q('magic-4', 'Make a coin vanish', 15, 'bored curious creative', 'One coin and a mirror', [
         ['Hold', 'Hold the coin by its edges between your left thumb and fingers.'],
@@ -198,7 +198,7 @@ const GOALS = [
     ]
   },
   {
-    id: 'watercolour', name: 'Watercolour', art: 'beach', dream: 'Paint the sea the way I see it', media: 'photo',
+    id: 'watercolour', name: 'Watercolour', place: 'Watercolour Bay', art: 'beach', dream: 'Paint the sea the way I see it', media: 'photo',
     lessons: [
       q('water-1', 'Your first watercolour', 20, 'creative bored tired', 'Paints, a brush, thick paper, water, tape, a cloth', [
         ['Tape it down', 'Tape the paper edges to a table or board.'],
@@ -244,7 +244,7 @@ const GOALS = [
     ]
   },
   {
-    id: 'sewing', name: 'Sewing', art: 'sewing', dream: 'Make things I love to use', media: 'photo',
+    id: 'sewing', name: 'Sewing', place: 'Stitch Isle', art: 'sewing', dream: 'Make things I love to use', media: 'photo',
     lessons: [
       q('sew-1', 'Befriend your machine', 15, 'bored curious creative', 'Sewing machine and its manual', [
         ['Bobbin', 'Wind a bobbin, following the manual.'],
@@ -295,7 +295,7 @@ const GOALS = [
     ]
   },
   {
-    id: 'explore', name: 'Exploring', art: 'walk', dream: 'Collect stories from the real world', media: 'photo',
+    id: 'explore', name: 'Exploring', place: 'Compass Isle', art: 'walk', dream: 'Collect stories from the real world', media: 'photo',
     lessons: [
       q('sea-beach', 'Walk to the end of the beach', 30, 'restless bored', 'Comfortable shoes', [
         ['Start', 'Begin at one end of Carcavelos beach, alone or with someone.'],
@@ -356,7 +356,7 @@ const GOALS = [
       ], 'You lived a whole day offline.')
     ]
   },
-  { id: 'curiosity', name: 'Curiosity', art: 'curious', dream: 'Always have something fascinating to tell', media: 'photo', lessons: [], practice: [] }
+  { id: 'curiosity', name: 'Curiosity', place: 'Lookout Isle', art: 'curious', dream: 'Always have something fascinating to tell', media: 'photo', lessons: [], practice: [] }
 ];
 
 // [id, title, the story]

@@ -12,7 +12,7 @@ const Store = (() => {
 
   const blank = () => ({
     v: 2, profile: null, custom: [], dreams: {}, paused: {}, done: {}, skipped: {},
-    sessions: [], facts: [], bounty: 0, mood: 'bored', page: 0, active: null, news: false
+    sessions: [], facts: [], books: [], bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
   const text = (v, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -64,6 +64,14 @@ const Store = (() => {
     }));
     data.facts = list(raw.facts).filter(f => text(f.text)).map(f => ({
       id: text(f.id, 40) || uid(), date: Number(f.date) || Date.now(), topic: text(f.topic, 60), text: text(f.text)
+    }));
+    data.books = list(raw.books).filter(b => text(b.title, 120)).map(b => ({
+      id: safeKey(text(b.id, 40)) ? text(b.id, 40) : uid(), title: text(b.title, 120), author: text(b.author, 80),
+      status: ['want', 'reading', 'read'].includes(b.status) ? b.status : 'want',
+      page: Math.max(0, Number(b.page) || 0), pages: Math.max(0, Number(b.pages) || 0),
+      by: /^\d{4}-\d{2}-\d{2}$/.test(b.by) ? b.by : '', borrowed: Boolean(b.borrowed), returned: Boolean(b.returned),
+      thoughts: text(b.thoughts), cover: typeof b.cover === 'string' && b.cover.startsWith('data:image/') ? b.cover : '',
+      added: Number(b.added) || Date.now(), finished: Number(b.finished) || 0
     }));
     data.bounty = Math.max(0, Number(raw.bounty) || 0);
     if (MOODS.includes(raw.mood)) data.mood = raw.mood;

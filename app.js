@@ -22,6 +22,8 @@
     walk: { sky: '#dfebdd', floor: '#f2e7d8', focus: '50% 80%' }, sewing: { sky: '#e6efd6', floor: '#d9b48c', focus: '50% 75%' },
     curious: { sky: '#2f4a6e', floor: '#3d6656', focus: '45% 80%', dark: true }, summit: { sky: '#ffe1cd', floor: '#5e9470', focus: '50% 75%' }
   };
+  const COVERS = ['#3b6e91', '#4f7d63', '#c4553c', '#514c85', '#9a6a12', '#2f4a6e', '#8c5a3c', '#8f3f6a'];
+  const BOOK_REWARD = 5000000;
   const LEVELS = [[0, 'Deckhand'], [2, 'Sailor'], [10, 'Helmsman'], [30, 'First mate'], [100, 'Captain']];
 
   const curiosity = GOALS.find(g => g.id === 'curiosity');
@@ -74,7 +76,7 @@
   const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   const duration = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
   const fill = text => String(text)
-    .replaceAll('{book}', () => (state.profile && state.profile.book) || 'your book')
+    .replaceAll('{book}', () => (currentBook() && currentBook().title) || (state.profile && state.profile.book) || 'your book')
     .replaceAll('{song}', () => (state.profile && state.profile.song) || 'your dream song');
 
   function when(ms) {
@@ -122,6 +124,11 @@
   const goalSessions = id => state.sessions.filter(s => s.goalId === id);
   const minutesOf = list => list.reduce((sum, s) => sum + s.minutes, 0);
   const goalMemories = id => memories.filter(m => m.goalId === id);
+  const findBook = id => state.books.find(b => b.id === id);
+  // The one with a date you hope for comes first.
+  const readingNow = () => state.books.filter(b => b.status === 'reading')
+    .sort((a, b) => (a.by || '9999').localeCompare(b.by || '9999') || a.added - b.added);
+  const currentBook = () => readingNow()[0];
 
   function level(minutes) {
     const hours = minutes / 60;
@@ -162,7 +169,8 @@
       const ready = quest => !quest.after ||
         (quest.after === 'any' ? goal.lessons.some(l => state.done[l.id]) : Boolean(state.done[quest.after]));
       goal.practice.filter(ready).forEach(quest => {
-        const weight = quest.id.endsWith('checkin') && needsCheckIn(goal) ? 6 : 1;
+        const book = goal.id === 'reading' && quest.page && currentBook();
+        const weight = quest.id.endsWith('checkin') && needsCheckIn(goal) ? 6 : book && book.by ? 3 : 1;
         pool.push({ quest, goal, weight });
       });
     });
@@ -402,11 +410,18 @@
     const feelings = quest && quest.taste ? ['Loved it', 'Not sure', 'Not for me'] : ['Loved it', 'Okay', 'Hard'];
     const note = h('textarea', { maxlength: 2000, 'aria-label': 'Note', oninput: () => { session.note = note.value.trim(); save(); } });
     note.value = session.note;
+    const book = quest && quest.page && currentBook();
     const pageNumber = h('input', {
       type: 'number', inputmode: 'numeric', min: 1,
-      oninput: () => { state.page = Math.max(0, Number(pageNumber.value) || 0); save(); }
+      oninput: () => {
+        const reached = Math.max(0, Number(pageNumber.value) || 0);
+        if (book) book.page = book.pages ? Math.min(reached, book.pages) : reached;
+        else state.page = reached;
+        save();
+      }
     });
-    if (state.page) pageNumber.value = state.page;
+    const reached = book ? book.page : state.page;
+    if (reached) pageNumber.value = reached;
 
     return [
       artImage(goal ? goal.art : 'summit', 'done-art'),
@@ -431,8 +446,9 @@
               render();
             }
           }, feeling))),
-        session.feeling === 'Not for me' && h('p', { class: 'soft' }, 'No problem, that was worth finding out. It is put away. You can bring it back in Goals.'),
-        quest && quest.page && h('label', {}, 'Page you reached (optional)', pageNumber),
+        session.feeling === 'Not for me' && h('p', { class: 'soft' }, 'No problem, that was worth finding out. It is put away. You can bring it back on the Map.'),
+        quest && quest.page && h('label', {}, book ? `Page you reached in ${book.title} (optional)` : 'Page you reached (optional)', pageNumber),
+        book && h('button', { class: 'link center', onclick: () => finishBook(book) }, `I finished ${book.title}`),
         h('details', { open: Boolean(session.note) }, h('summary', {}, 'Add a note (optional)'), note),
         h('button', { class: 'cta', onclick: () => goTab('today') }, 'Done'))
     ];
@@ -612,14 +628,38 @@
         total > 0 && bar(lessonsDone(goal) / total)));
   }
 
-  function goalsTab() {
+  function mapTab() {
     const goals = allGoals();
+    const active = goals.filter(g => !state.paused[g.id]);
     const paused = goals.filter(g => state.paused[g.id]);
+    const last = state.sessions.find(s => active.some(g => g.id === s.goalId));
+
+    const islands = active.map(goal => {
+      const done = lessonsDone(goal);
+      const total = goal.id === 'curiosity' ? 0 : goal.lessons.length;
+      const rank = level(minutesOf(goalSessions(goal.id))).name;
+      const stage = total && done === total ? 3 : total && done * 2 >= total ? 2 : done || goalSessions(goal.id).length ? 1 : 0;
+      return {
+        id: goal.id, art: goal.art, stage, name: goal.place || `${goal.name} Isle`,
+        sub: goal.id === 'reading' && state.books.length
+          ? `${state.books.filter(b => b.status === 'read').length} books read`
+          : total ? `${rank} · ${done}/${total}` : rank
+      };
+    });
+
+    const holder = h('div', { class: 'map-wrap' });
+    holder.innerHTML = SeaMap.draw(islands, last && last.goalId); // names are escaped inside
+    holder.querySelectorAll('[data-island]').forEach(island => {
+      const open = () => push({ name: 'goal', id: island.dataset.island });
+      island.addEventListener('click', open);
+      island.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    });
+
     return [
-      h('div', { class: 'top-title' }, h('h1', {}, 'Your goals'), h('p', { class: 'soft' }, 'Everything you’re becoming great at.')),
+      h('div', { class: 'top-title' }, h('h1', {}, 'Your sea map')),
+      holder,
       h('div', { class: 'pad' },
-        goals.filter(g => !state.paused[g.id]).map(goalRow),
-        h('button', { class: 'ghost wide', onclick: () => push({ name: 'newgoal' }) }, '+ New goal'),
+        h('button', { class: 'ghost wide', onclick: () => push({ name: 'newgoal' }) }, '+ New island'),
         paused.length > 0 && [h('h2', {}, 'Put away for now'), paused.map(goalRow)])
     ];
   }
@@ -632,7 +672,7 @@
 
   function goalPage(page) {
     const goal = findGoal(page.id);
-    if (!goal) { nav.stack.pop(); return goalsTab(); }
+    if (!goal) { nav.stack.pop(); return mapTab(); }
     const minutes = minutesOf(goalSessions(goal.id));
     const rank = level(minutes);
     const list = goalMemories(goal.id);
@@ -644,7 +684,7 @@
     return [
       h('div', { class: 'hero short' }, artImage(goal.art, 'hero-art'), backButton()),
       h('div', { class: 'sheet' },
-        h('h1', {}, goal.name),
+        h('div', { class: 'title-row' }, h('h1', {}, goal.place || goal.name), goal.place && h('span', { class: 'chip' }, goal.name)),
         page.editing
           ? h('form', {
             onsubmit: e => {
@@ -661,9 +701,11 @@
           : h('p', { class: 'dream' }, `“${goal.dream}” `,
             h('button', { class: 'link', onclick: () => { page.editing = true; render(); } }, 'Edit')),
         h('div', { class: 'card' },
-          h('div', { class: 'between' }, h('b', {}, rank.name), h('span', { class: 'soft' }, `${duration(minutes)} practised`)),
+          h('div', { class: 'between' }, h('b', {}, rank.name), h('span', { class: 'soft' }, `${duration(minutes)} so far`)),
           bar(rank.share),
           h('p', { class: 'soft small' }, rank.next ? `${duration(rank.left)} to ${rank.next}` : 'You reached the top rank.')),
+
+        goal.id === 'reading' && librarySection(),
 
         h('h2', {}, 'Your journey on film'),
         list.length === 0 && h('p', { class: 'soft' }, 'Add your Day 1, even if it is rough. One day you will love watching it.'),
@@ -754,6 +796,265 @@
         }, artImage(art, '')))),
         h('label', {}, 'Steps on the way (optional)', steps),
         h('button', { type: 'submit', class: 'cta' }, 'Add my goal'))
+    ];
+  }
+
+  /* ---------- the library ---------- */
+
+  function cover(book, size = '') {
+    if (book.cover) return h('img', { class: `cover ${size}`, src: book.cover, alt: `Cover of ${book.title}` });
+    return h('span', { class: `cover ${size}`, style: `background:${colourOf(book)}` },
+      h('b', {}, book.title), h('span', {}, book.author));
+  }
+
+  const colourOf = book => COVERS[Math.floor(chance(book.title) * COVERS.length) % COVERS.length];
+
+  // A kind nudge towards a date, never a countdown.
+  function pace(book) {
+    if (!book.by) return '';
+    const [y, m, d] = book.by.split('-').map(Number);
+    const end = new Date(y, m - 1, d, 23, 59);
+    const days = Math.ceil((end - Date.now()) / 86400000);
+    if (days <= 0) return 'No rush. Enjoy it.';
+    const day = end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const left = book.pages - book.page;
+    return book.pages && left > 0
+      ? `Hoping for ${day}: about ${Math.ceil(left / days)} pages a day. Later is fine too.`
+      : `Hoping to finish by ${day}. No pressure.`;
+  }
+
+  function finishBook(book) {
+    book.status = 'read';
+    book.finished = Date.now();
+    if (book.pages) book.page = book.pages;
+    state.sessions.unshift({
+      id: Store.uid(), date: Date.now(), goalId: 'reading', questId: '', title: `Finished ${book.title}`,
+      story: `You finished ${book.title}${book.author ? ` by ${book.author}` : ''}.`,
+      minutes: 0, note: '', feeling: ''
+    });
+    state.bounty += BOOK_REWARD;
+    save();
+    nav.stack = [{ name: 'finished', id: book.id }];
+    render();
+  }
+
+  const openBook = book => push({ name: 'book', id: book.id });
+
+  const toReturn = book => book.borrowed && !book.returned;
+
+  function bookRow(book) {
+    return h('div', { class: 'path-row' },
+      h('button', { class: 'plain', 'aria-label': `Open ${book.title}`, onclick: () => openBook(book) }, cover(book, 'mini')),
+      h('button', { class: 'plain goal-info', onclick: () => openBook(book) },
+        h('b', {}, book.title), h('span', { class: 'soft small' }, book.author),
+        toReturn(book) && h('span', { class: 'tag' }, 'Borrowed: give it back')),
+      h('button', { class: 'link', onclick: () => { book.status = 'reading'; save(); render(); } }, 'Start'));
+  }
+
+  function bookNow(book) {
+    return h('article', { class: 'card book-now' },
+      h('button', { class: 'plain', 'aria-label': `Open ${book.title}`, onclick: () => openBook(book) }, cover(book)),
+      h('div', { class: 'goal-info' },
+        h('b', {}, book.title),
+        h('span', { class: 'soft small' }, book.author),
+        toReturn(book) && h('span', { class: 'tag' }, 'Borrowed: give it back'),
+        book.pages > 0 && [bar(book.page / book.pages), h('span', { class: 'soft small' }, `Page ${book.page} of ${book.pages}`)],
+        pace(book) && h('span', { class: 'small' }, pace(book)),
+        h('div', { class: 'row' },
+          h('button', { class: 'ghost', onclick: () => openBook(book) }, 'Update'),
+          h('button', { class: 'ghost', onclick: () => finishBook(book) }, 'Finished it'))));
+  }
+
+  function spine(book) {
+    const size = chance(`${book.title}size`);
+    return h('button', {
+      class: 'spine', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book),
+      style: `background:${colourOf(book)};height:${Math.round(118 + size * 30)}px`
+    }, h('span', {}, book.title));
+  }
+
+  function librarySection() {
+    const now = readingNow();
+    const want = state.books.filter(b => b.status === 'want');
+    const read = state.books.filter(b => b.status === 'read');
+    const lent = read.filter(toReturn);
+    return [
+      h('h2', {}, 'My library'),
+      state.books.length
+        ? h('p', { class: 'soft small' }, `${read.length} read · ${now.length} on the go · ${want.length} waiting`)
+        : h('p', { class: 'soft' }, 'Your shelf is empty. Add the books you have read and the ones you want to.'),
+      now.map(bookNow),
+      want.length > 0 && [h('h3', { class: 'shelf-title' }, 'Want to read'), want.map(bookRow)],
+      read.length > 0 && [h('h3', { class: 'shelf-title' }, 'Read'), h('div', { class: 'shelf' }, read.map(spine))],
+      lent.map(book => h('p', { class: 'small tag' }, `${book.title} is borrowed. Remember to give it back.`)),
+      h('div', { class: 'row' },
+        h('button', { class: 'ghost', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
+        h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list'))
+    ];
+  }
+
+  // A tall crop, the shape of a book.
+  function makeCover(url) {
+    return new Promise(resolve => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 240;
+        canvas.height = 360;
+        const scale = Math.max(240 / image.naturalWidth, 360 / image.naturalHeight);
+        const w = image.naturalWidth * scale;
+        const ht = image.naturalHeight * scale;
+        canvas.getContext('2d').drawImage(image, (240 - w) / 2, (360 - ht) / 2, w, ht);
+        resolve(canvas.toDataURL('image/jpeg', 0.75));
+      };
+      image.onerror = () => resolve('');
+      image.src = url;
+    });
+  }
+
+  function pickCover(draft) {
+    picker.onchange = async () => {
+      const file = picker.files[0];
+      picker.value = '';
+      if (!file || !file.type.startsWith('image/')) return;
+      const url = URL.createObjectURL(file);
+      const picture = await makeCover(url);
+      URL.revokeObjectURL(url);
+      if (!picture) { alert('That picture could not be opened.'); return; }
+      draft.cover = picture;
+      render();
+    };
+    picker.click();
+  }
+
+  function bookPage(page) {
+    const book = page.id ? findBook(page.id) : null;
+    if (page.id && !book) { nav.stack.pop(); return mapTab(); }
+    page.draft = page.draft || (book ? { ...book } : {
+      title: '', author: '', status: 'want', page: 0, pages: 0, by: '',
+      borrowed: false, returned: false, thoughts: '', cover: ''
+    });
+    const d = page.draft;
+    const bind = (key, el) => {
+      el.value = d[key] || '';
+      el.addEventListener('input', () => { d[key] = el.type === 'number' ? Math.max(0, Number(el.value) || 0) : el.value; });
+      return el;
+    };
+    const tick = (key, label) => {
+      const box = h('input', { type: 'checkbox' });
+      box.checked = d[key];
+      box.addEventListener('change', () => { d[key] = box.checked; render(); });
+      return h('label', { class: 'tick' }, box, label);
+    };
+    const title = bind('title', h('input', { type: 'text', maxlength: 120 }));
+
+    return [
+      pageHead(book ? 'Your book' : 'New book'),
+      h('form', {
+        class: 'pad',
+        onsubmit: e => {
+          e.preventDefault();
+          if (!d.title.trim()) { title.focus(); return; }
+          d.title = d.title.trim();
+          if (d.pages && d.page > d.pages) d.page = d.pages;
+          if (book) Object.assign(book, d);
+          else state.books.push({ ...d, id: Store.uid(), added: Date.now(), finished: 0 });
+          save();
+          pop();
+        }
+      },
+        h('div', { class: 'book-top' },
+          cover(d.title ? d : { ...d, title: 'Your book' }, 'big'),
+          h('button', { type: 'button', class: 'ghost', onclick: () => pickCover(d) }, d.cover ? 'Change cover photo' : 'Add cover photo')),
+        h('label', {}, 'Title', title),
+        h('label', {}, 'Author', bind('author', h('input', { type: 'text', maxlength: 80 }))),
+        h('p', { class: 'label' }, 'Where is it?'),
+        h('div', { class: 'choices' }, [['want', 'Want to read'], ['reading', 'Reading'], ['read', 'Read']].map(([value, label]) =>
+          h('button', { type: 'button', 'aria-pressed': String(d.status === value), onclick: () => { d.status = value; render(); } }, label))),
+        d.status === 'reading' && [
+          h('div', { class: 'row' },
+            h('label', {}, 'Page I am on', bind('page', h('input', { type: 'number', inputmode: 'numeric', min: 0 }))),
+            h('label', {}, 'Pages in it', bind('pages', h('input', { type: 'number', inputmode: 'numeric', min: 0 })))),
+          h('label', {}, 'Hope to finish by (optional)', bind('by', h('input', { type: 'date' })))
+        ],
+        tick('borrowed', 'Borrowed: I need to give it back'),
+        d.borrowed && d.status === 'read' && tick('returned', 'I gave it back'),
+        h('label', {}, 'What did you think? (optional)', bind('thoughts', h('textarea', { maxlength: 2000 }))),
+        h('button', { type: 'submit', class: 'cta' }, 'Save book'),
+        book && h('button', {
+          type: 'button', class: 'link center',
+          onclick: () => {
+            if (!confirm(`Remove “${book.title}” from your library?`)) return;
+            state.books = state.books.filter(b => b.id !== book.id);
+            save();
+            pop();
+          }
+        }, 'Remove from library'))
+    ];
+  }
+
+  // One book a line:  Title | Author | read, reading or want | borrowed | by 2027-01-31
+  function parseBooks(text) {
+    return text.split('\n').slice(0, 200)
+      .map(line => line.split('|').map(part => part.trim()))
+      .filter(parts => parts[0] && !parts[0].startsWith('```'))
+      .map(([title, author = '', status = '', ...more]) => {
+        const by = more.map(x => /^by (\d{4}-\d{2}-\d{2})$/i.exec(x)).find(Boolean);
+        return {
+          id: Store.uid(), title: title.slice(0, 120), author: author.slice(0, 80),
+          status: /^(read|finished|done)$/i.test(status) ? 'read' : /^(reading|current)$/i.test(status) ? 'reading' : 'want',
+          page: 0, pages: 0, by: by ? by[1] : '', borrowed: more.some(x => /^(borrowed|lent)$/i.test(x)),
+          returned: false, thoughts: '', cover: '', added: Date.now(), finished: 0
+        };
+      });
+  }
+
+  function addBooksPage() {
+    const list = h('textarea', { class: 'list', 'aria-label': 'Your list of books', placeholder: 'Title | Author | read' });
+    return [
+      pageHead('Paste a list'),
+      h('form', {
+        class: 'pad',
+        onsubmit: e => {
+          e.preventDefault();
+          const have = new Set(state.books.map(b => b.title.toLowerCase()));
+          const fresh = parseBooks(list.value).filter(b => {
+            const key = b.title.toLowerCase();
+            if (have.has(key)) return false;
+            have.add(key);
+            return true;
+          });
+          if (!fresh.length) { alert('There are no new books in that list.'); return; }
+          state.books = state.books.concat(fresh);
+          save();
+          pop();
+        }
+      },
+        h('p', { class: 'soft' }, 'One book on each line: title | author | read, reading or want.'),
+        list,
+        h('button', { type: 'submit', class: 'cta' }, 'Add to my library'))
+    ];
+  }
+
+  function finishedPage(page) {
+    const book = findBook(page.id);
+    if (!book) { nav.stack = []; return todayTab(); }
+    const thoughts = h('textarea', { maxlength: 2000, oninput: () => { book.thoughts = thoughts.value.trim(); save(); } });
+    thoughts.value = book.thoughts;
+    return [
+      artImage('reading', 'done-art'),
+      h('div', { class: 'sheet center-text' },
+        h('h1', {}, 'You finished it!'),
+        h('p', {}, book.author ? `${book.title} by ${book.author}` : book.title),
+        h('p', { class: 'reward' }, `+ ${money(BOOK_REWARD)} doubloons`),
+        toReturn(book) && h('div', { class: 'need' },
+          h('b', {}, 'Time to give it back'),
+          h('button', { class: 'ghost', onclick: () => { book.returned = true; save(); render(); } }, 'I gave it back')),
+        h('label', {}, 'What did you think? (optional)', thoughts),
+        h('button', {
+          class: 'cta',
+          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading' }]; render(); }
+        }, 'See my shelf'))
     ];
   }
 
@@ -989,10 +1290,11 @@
 
   /* ---------- drawing the app ---------- */
 
-  const TABS = { today: todayTab, goals: goalsTab, journal: journalTab, me: meTab };
+  const TABS = { today: todayTab, map: mapTab, journal: journalTab, me: meTab };
   const PAGES = {
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
-    goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage
+    goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
+    book: bookPage, addbooks: addBooksPage, finished: finishedPage
   };
 
   function render() {
@@ -1029,11 +1331,11 @@
   if (state.profile) save();
   render();
 
-  // Videos and photos load a moment after the screen appears.
+  // Videos and photos load a moment after the screen appears. Only redraw a main tab,
+  // and only if there are any, so nothing being typed is ever wiped.
   Store.media.all().then(list => {
     memories = list;
-    const page = nav.stack.at(-1);
-    if (!page || page.name !== 'memory') render();
+    if (list.length && state.profile && !nav.stack.length) render();
   }).catch(() => {});
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
