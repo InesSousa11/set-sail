@@ -433,7 +433,8 @@ body.cozy .quote .link { color: #9c4a2a; }
 
 /* turn the phone sideways to see the chart the way it hangs on a wall */
 @media (orientation: landscape) and (max-height: 500px) {
-  #view.tab-map { min-height: 0; }
+  #view.tab-map { min-height: 0; max-width: none; }
+  .tab-map .map-tools { flex-direction: column; right: calc(env(safe-area-inset-right) + 10px); }
   .tab-map .top-title { display: none; }
   #view.tab-map .map-wrap { border-radius: 0; }
 }
