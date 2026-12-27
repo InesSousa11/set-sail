@@ -449,3 +449,8 @@ body.cozy .quote .link { color: #9c4a2a; }
 .book-form { margin-top: 12px; }
 .book-name { font-size: 19px; text-align: center; }
 
+
+.search input, .sea-chips button, .map-tools .round, .place-card, .results { background: #fffaf7; }
+.sea-chips button, .search input { box-shadow: 0 6px 16px rgba(120, 70, 40, .16); }
+.map-tools .round { background: #dd6a30; color: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .3); }
+.far .sea-map .card { display: none; }
