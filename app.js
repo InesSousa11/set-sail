@@ -38,6 +38,8 @@
   let lastRoute = '';
   let ticker = 0;
   let pageUrls = [];
+  let afterRender = [];
+  const mapView = {}; // where you left the map
 
   /* ---------- helpers ---------- */
 
@@ -628,11 +630,28 @@
         total > 0 && bar(lessonsDone(goal) / total)));
   }
 
+  // Where each goal sits on the sea. Your own goals take the place of a hidden island.
+  function seaPlaces() {
+    const taken = new Set();
+    const places = {};
+    const free = () => SeaMap.UNKNOWN.findIndex((_, i) => !taken.has(i));
+    allGoals().forEach(goal => {
+      if (!goal.custom) { places[goal.id] = SeaMap.KNOWN[goal.id]; return; }
+      const chosen = state.custom.find(c => c.id === goal.id).spot;
+      let spot = chosen >= 0 && chosen < SeaMap.UNKNOWN.length && !taken.has(chosen) ? chosen : free();
+      if (spot < 0) spot = 0;
+      taken.add(spot);
+      places[goal.id] = SeaMap.UNKNOWN[spot];
+    });
+    return { places, hidden: SeaMap.UNKNOWN.map((_, i) => i).filter(i => !taken.has(i)) };
+  }
+
   function mapTab() {
     const goals = allGoals();
     const active = goals.filter(g => !state.paused[g.id]);
     const paused = goals.filter(g => state.paused[g.id]);
     const last = state.sessions.find(s => active.some(g => g.id === s.goalId));
+    const { places, hidden } = seaPlaces();
 
     const islands = active.map(goal => {
       const done = lessonsDone(goal);
@@ -640,7 +659,7 @@
       const rank = level(minutesOf(goalSessions(goal.id))).name;
       const stage = total && done === total ? 3 : total && done * 2 >= total ? 2 : done || goalSessions(goal.id).length ? 1 : 0;
       return {
-        id: goal.id, art: goal.art, stage, name: goal.place || `${goal.name} Isle`,
+        id: goal.id, art: goal.art, stage, name: goal.place || `${goal.name} Isle`, ...places[goal.id],
         sub: goal.id === 'reading' && state.books.length
           ? `${state.books.filter(b => b.status === 'read').length} books read`
           : total ? `${rank} · ${done}/${total}` : rank
@@ -648,19 +667,47 @@
     });
 
     const holder = h('div', { class: 'map-wrap' });
-    holder.innerHTML = SeaMap.draw(islands, last && last.goalId); // names are escaped inside
-    holder.querySelectorAll('[data-island]').forEach(island => {
-      const open = () => push({ name: 'goal', id: island.dataset.island });
-      island.addEventListener('click', open);
-      island.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    let controls = null;
+    const tool = (label, icon, action) => h('button', { class: 'round', 'aria-label': label, onclick: () => controls && action() }, svg(icon));
+    const line = d => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+    holder.append(h('div', { class: 'map-tools' },
+      tool('Zoom in', line('M12 5v14M5 12h14'), () => controls.zoomIn()),
+      tool('Zoom out', line('M5 12h14'), () => controls.zoomOut()),
+      tool('Back to my islands', line('M4 11l8-7l8 7v9H4z'), () => controls.recentre())));
+
+    // The map measures itself, so it is drawn once it is on the screen.
+    afterRender.push(() => {
+      controls = SeaMap.mount(holder, { islands, hidden, shipAt: last && last.goalId }, mapView, {
+        island: id => push({ name: 'goal', id }),
+        mystery: spot => push({ name: 'mystery', spot })
+      });
     });
 
     return [
-      h('div', { class: 'top-title' }, h('h1', {}, 'Your sea map')),
-      holder,
-      h('div', { class: 'pad' },
-        h('button', { class: 'ghost wide', onclick: () => push({ name: 'newgoal' }) }, '+ New island'),
-        paused.length > 0 && [h('h2', {}, 'Put away for now'), paused.map(goalRow)])
+      h('div', { class: 'top-title' },
+        h('h1', {}, 'Your sea map'),
+        h('p', { class: 'soft small' }, 'Drag and pinch to explore. Tap the fog to discover.'),
+        paused.length > 0 && h('button', { class: 'link', onclick: () => push({ name: 'away' }) }, `Put away (${paused.length})`)),
+      holder
+    ];
+  }
+
+  function mysteryPage(page) {
+    return [
+      h('div', { class: 'hero' }, artImage('summit', 'hero-art'), backButton()),
+      h('div', { class: 'sheet center-text' },
+        h('h1', {}, 'An island in the fog'),
+        h('p', {}, 'You have not discovered this one yet. One day something will catch your eye, and it will have a name.'),
+        h('p', { class: 'soft' }, 'No rush. Not knowing is part of the voyage.'),
+        h('button', { class: 'cta', onclick: () => replace({ name: 'newgoal', spot: page.spot }) }, 'I know what this is'),
+        h('button', { class: 'link center', onclick: pop }, 'Leave it in the fog'))
+    ];
+  }
+
+  function awayPage() {
+    return [
+      pageHead('Put away for now'),
+      h('div', { class: 'pad' }, allGoals().filter(g => state.paused[g.id]).map(goalRow))
     ];
   }
 
@@ -780,7 +827,7 @@
           if (!name.value.trim()) { name.focus(); return; }
           const id = `c_${Store.uid()}`;
           state.custom.push({
-            id, name: name.value.trim(), dream: dream.value.trim(), art: page.art,
+            id, name: name.value.trim(), dream: dream.value.trim(), art: page.art, spot: page.spot ?? -1,
             steps: steps.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 30)
           });
           save();
@@ -830,7 +877,7 @@
     state.sessions.unshift({
       id: Store.uid(), date: Date.now(), goalId: 'reading', questId: '', title: `Finished ${book.title}`,
       story: `You finished ${book.title}${book.author ? ` by ${book.author}` : ''}.`,
-      minutes: 0, note: '', feeling: ''
+      minutes: 0, note: '', feeling: '', bookId: book.id
     });
     state.bounty += BOOK_REWARD;
     save();
@@ -865,13 +912,9 @@
           h('button', { class: 'ghost', onclick: () => finishBook(book) }, 'Finished it'))));
   }
 
-  function spine(book) {
-    const size = chance(`${book.title}size`);
-    return h('button', {
-      class: 'spine', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book),
-      style: `background:${colourOf(book)};height:${Math.round(118 + size * 30)}px`
-    }, h('span', {}, book.title));
-  }
+  const onShelf = book => h('button', {
+    class: 'plain on-shelf', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book)
+  }, cover(book, 'shelved'));
 
   function librarySection() {
     const now = readingNow();
@@ -885,12 +928,74 @@
         : h('p', { class: 'soft' }, 'Your shelf is empty. Add the books you have read and the ones you want to.'),
       now.map(bookNow),
       want.length > 0 && [h('h3', { class: 'shelf-title' }, 'Want to read'), want.map(bookRow)],
-      read.length > 0 && [h('h3', { class: 'shelf-title' }, 'Read'), h('div', { class: 'shelf' }, read.map(spine))],
+      read.length > 0 && [h('h3', { class: 'shelf-title' }, 'Read'), h('div', { class: 'shelf' }, read.map(onShelf))],
       lent.map(book => h('p', { class: 'small tag' }, `${book.title} is borrowed. Remember to give it back.`)),
       h('div', { class: 'row' },
         h('button', { class: 'ghost', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
         h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list'))
     ];
+  }
+
+  // Fetches the real cover for any book that has none yet, one at a time.
+  let fetching = false;
+  async function fillCovers() {
+    if (fetching) return;
+    fetching = true;
+    try {
+      let book;
+      while ((book = state.books.find(b => !b.cover && !b.tried))) {
+        let picture = '';
+        try {
+          const id = await Covers.best(book.title, book.author);
+          if (id) picture = await coverFrom(await Covers.picture(id));
+        } catch (e) {
+          if (e.message !== '404') break; // offline or busy: try again another time
+        }
+        const still = findBook(book.id);
+        if (!still) continue;
+        if (picture && !still.cover) still.cover = picture;
+        still.tried = true;
+        save();
+        const page = nav.stack.at(-1);
+        if (page && page.name === 'goal' && !page.editing) render();
+      }
+    } finally {
+      fetching = false;
+    }
+  }
+
+  async function coverFrom(blob) {
+    const url = URL.createObjectURL(blob);
+    const picture = await makeCover(url);
+    URL.revokeObjectURL(url);
+    return picture;
+  }
+
+  async function showCovers(page) {
+    const d = page.draft;
+    if (!d.title.trim()) { alert('Write the title first.'); return; }
+    page.looking = true;
+    render();
+    try {
+      page.covers = await Covers.choices(d.title.trim(), d.author.trim());
+      if (!page.covers.length) alert('No cover found. You can add a photo of yours instead.');
+    } catch (e) {
+      alert('The covers could not be reached. Check your internet and try again.');
+    }
+    page.looking = false;
+    if (nav.stack.at(-1) === page) render();
+  }
+
+  async function useCover(page, id) {
+    try {
+      const picture = await coverFrom(await Covers.picture(id));
+      if (!picture) throw new Error('unreadable');
+      page.draft.cover = picture;
+      page.covers = null;
+    } catch (e) {
+      alert('That cover could not be fetched. Try another.');
+    }
+    if (nav.stack.at(-1) === page) render();
   }
 
   // A tall crop, the shape of a book.
@@ -932,7 +1037,7 @@
     if (page.id && !book) { nav.stack.pop(); return mapTab(); }
     page.draft = page.draft || (book ? { ...book } : {
       title: '', author: '', status: 'want', page: 0, pages: 0, by: '',
-      borrowed: false, returned: false, thoughts: '', cover: ''
+      borrowed: false, returned: false, thoughts: '', cover: '', tried: false
     });
     const d = page.draft;
     const bind = (key, el) => {
@@ -957,6 +1062,7 @@
           if (!d.title.trim()) { title.focus(); return; }
           d.title = d.title.trim();
           if (d.pages && d.page > d.pages) d.page = d.pages;
+          if (book && (book.title !== d.title || book.author !== d.author) && !d.cover) d.tried = false;
           if (book) Object.assign(book, d);
           else state.books.push({ ...d, id: Store.uid(), added: Date.now(), finished: 0 });
           save();
@@ -965,7 +1071,12 @@
       },
         h('div', { class: 'book-top' },
           cover(d.title ? d : { ...d, title: 'Your book' }, 'big'),
-          h('button', { type: 'button', class: 'ghost', onclick: () => pickCover(d) }, d.cover ? 'Change cover photo' : 'Add cover photo')),
+          h('div', { class: 'row' },
+            h('button', { type: 'button', class: 'ghost', disabled: page.looking, onclick: () => showCovers(page) }, page.looking ? 'Looking…' : 'Choose a cover'),
+            h('button', { type: 'button', class: 'ghost', onclick: () => pickCover(d) }, 'Use my photo')),
+          page.covers && page.covers.length > 0 && h('div', { class: 'cover-choices' }, page.covers.map((id, i) =>
+            h('button', { type: 'button', class: 'plain', 'aria-label': `Cover ${i + 1}`, onclick: () => useCover(page, id) },
+              h('img', { src: Covers.address(id, 'M'), alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: e => e.target.parentElement.remove() }))))),
         h('label', {}, 'Title', title),
         h('label', {}, 'Author', bind('author', h('input', { type: 'text', maxlength: 80 }))),
         h('p', { class: 'label' }, 'Where is it?'),
@@ -1004,7 +1115,7 @@
           id: Store.uid(), title: title.slice(0, 120), author: author.slice(0, 80),
           status: /^(read|finished|done)$/i.test(status) ? 'read' : /^(reading|current)$/i.test(status) ? 'reading' : 'want',
           page: 0, pages: 0, by: by ? by[1] : '', borrowed: more.some(x => /^(borrowed|lent)$/i.test(x)),
-          returned: false, thoughts: '', cover: '', added: Date.now(), finished: 0
+          returned: false, thoughts: '', cover: '', tried: false, added: Date.now(), finished: 0
         };
       });
   }
@@ -1045,6 +1156,7 @@
       artImage('reading', 'done-art'),
       h('div', { class: 'sheet center-text' },
         h('h1', {}, 'You finished it!'),
+        h('div', { class: 'center' }, cover(book, 'big')),
         h('p', {}, book.author ? `${book.title} by ${book.author}` : book.title),
         h('p', { class: 'reward' }, `+ ${money(BOOK_REWARD)} doubloons`),
         toReturn(book) && h('div', { class: 'need' },
@@ -1090,7 +1202,9 @@
       const memory = entry.memory || memories.find(m => m.sessionId === s.id);
       const goal = findGoal(s ? s.goalId : memory.goalId);
       return h('article', { class: 'entry' },
-        memory && memory.thumb ? thumb(memory) : artImage(goal ? goal.art : 'summit', 'entry-art'),
+        memory && memory.thumb ? thumb(memory)
+          : s && findBook(s.bookId) ? cover(findBook(s.bookId), 'mini')
+          : artImage(goal ? goal.art : 'summit', 'entry-art'),
         h('div', { class: 'goal-info' },
           h('span', { class: 'soft small' }, `${when(entry.date)}${goal ? ` · ${goal.name}` : ''}`),
           h('span', {}, s ? s.story || s.title : memory.caption || `You added a ${memory.type} to your journey.`),
@@ -1252,7 +1366,7 @@
           h('button', { class: 'ghost', onclick: () => push({ name: 'edit' }) }, 'Edit details')),
         h('div', { class: 'card' },
           h('b', {}, 'Keep it safe'),
-          h('p', { class: 'soft small' }, 'Everything lives only on this phone. A backup saves your journal and goals, not your videos, so keep the originals in Photos.'),
+          h('p', { class: 'soft small' }, 'What you save lives only on this phone. To find a book cover, its title and author are looked up on openlibrary.org. A backup saves your journal, goals and books, not your videos, so keep the originals in Photos.'),
           used,
           h('div', { class: 'row' },
             h('button', { class: 'ghost', onclick: exportBackup }, 'Save backup'),
@@ -1294,7 +1408,7 @@
   const PAGES = {
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
-    book: bookPage, addbooks: addBooksPage, finished: finishedPage
+    book: bookPage, addbooks: addBooksPage, finished: finishedPage, mystery: mysteryPage, away: awayPage
   };
 
   function render() {
@@ -1312,6 +1426,7 @@
     const content = !state.profile ? onboarding() : page ? PAGES[page.name](page) : TABS[nav.tab]();
     view.className = !state.profile ? 'welcome' : page ? `page page-${page.name}` : `tab tab-${nav.tab}`;
     view.replaceChildren(...[content].flat(Infinity).filter(Boolean));
+    afterRender.splice(0).forEach(run => run());
 
     tabs.hidden = !state.profile || nav.stack.length > 0;
     tabs.querySelectorAll('button').forEach(b => {
@@ -1320,6 +1435,7 @@
     });
     window.scrollTo(0, moved ? 0 : scroll);
     lastRoute = route;
+    if (page && page.name === 'goal' && page.id === 'reading') fillCovers();
   }
 
   tabs.addEventListener('click', e => {

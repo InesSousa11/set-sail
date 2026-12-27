@@ -51,6 +51,7 @@ const Store = (() => {
       .map(c => ({
         id: c.id, name: text(c.name, 40), dream: text(c.dream, 160),
         art: ARTS.includes(c.art) ? c.art : 'summit',
+        spot: Number.isInteger(c.spot) ? c.spot : -1,
         steps: (Array.isArray(c.steps) ? c.steps : []).map(s => text(s, 80)).filter(Boolean).slice(0, 30)
       }));
     data.dreams = pick(raw.dreams, v => text(v, 160));
@@ -60,7 +61,7 @@ const Store = (() => {
     data.sessions = list(raw.sessions).map(s => ({
       id: text(s.id, 40) || uid(), date: Number(s.date) || Date.now(), goalId: text(s.goalId, 40),
       questId: text(s.questId, 60), title: text(s.title, 160), story: text(s.story, 240),
-      minutes: Math.max(0, Number(s.minutes) || 0), note: text(s.note), feeling: text(s.feeling, 20)
+      minutes: Math.max(0, Number(s.minutes) || 0), note: text(s.note), feeling: text(s.feeling, 20), ...(s.bookId ? { bookId: text(s.bookId, 40) } : {})
     }));
     data.facts = list(raw.facts).filter(f => text(f.text)).map(f => ({
       id: text(f.id, 40) || uid(), date: Number(f.date) || Date.now(), topic: text(f.topic, 60), text: text(f.text)
@@ -71,7 +72,7 @@ const Store = (() => {
       page: Math.max(0, Number(b.page) || 0), pages: Math.max(0, Number(b.pages) || 0),
       by: /^\d{4}-\d{2}-\d{2}$/.test(b.by) ? b.by : '', borrowed: Boolean(b.borrowed), returned: Boolean(b.returned),
       thoughts: text(b.thoughts), cover: typeof b.cover === 'string' && b.cover.startsWith('data:image/') ? b.cover : '',
-      added: Number(b.added) || Date.now(), finished: Number(b.finished) || 0
+      added: Number(b.added) || Date.now(), finished: Number(b.finished) || 0, tried: Boolean(b.tried)
     }));
     data.bounty = Math.max(0, Number(raw.bounty) || 0);
     if (MOODS.includes(raw.mood)) data.mood = raw.mood;
