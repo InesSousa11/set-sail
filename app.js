@@ -637,7 +637,7 @@
   }
 
   // Each kind of goal has its own sea. What fits none of them lies on the Grand Line.
-  const KINDS = { piano: 'creativity', watercolour: 'creativity', reading: 'mind', curiosity: 'mind', magic: 'hands', sewing: 'hands', explore: 'line' };
+  const KINDS = { piano: 'creativity', watercolour: 'creativity', reading: 'mind', curiosity: 'mind', magic: 'hands', sewing: 'hands', explore: 'movement' };
   const seaOf = goal => (goal.custom ? state.custom.find(c => c.id === goal.id).sea || 'line' : KINDS[goal.id]);
 
   // Where each goal lies. Your own goals take the place of an undiscovered island in their sea.

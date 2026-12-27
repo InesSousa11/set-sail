@@ -310,7 +310,7 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 32px; 
 .sea-map .island:focus-visible, .sea-map .mystery:focus-visible { filter: drop-shadow(0 0 14px #1f2233); }
 .sea-map .lore-spot:focus-visible, .sea-map .mystery:focus-visible { filter: drop-shadow(0 0 10px var(--accent)); }
 .far .sea-map .sub { display: none; }
-.sea-map .pin, .sea-map .place { pointer-events: visiblePainted; }
+.sea-map .tag, .sea-map .place { pointer-events: visiblePainted; }
 
 .map-wrap.moving .sea-map * { animation-play-state: paused !important; }
 .sea-map .current { animation: current 14s ease-in-out infinite alternate; }
@@ -349,13 +349,18 @@ summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 32px; 
   .sea-map .puff, .sea-map .bubble, .sea-map .spout { opacity: 0; }
 }
 
-.map-top { position: absolute; top: calc(env(safe-area-inset-top) + 10px); left: 12px; right: 12px; z-index: 3; max-width: 520px; margin: 0 auto; cursor: auto; }
+.map-top { position: absolute; top: calc(env(safe-area-inset-top) + 10px); left: 0; right: 0; z-index: 3; cursor: auto; pointer-events: none; }
+.map-top > * { pointer-events: auto; }
+.search { max-width: 520px; margin: 0 auto; padding: 0 12px; }
 .search input { width: 100%; min-height: 50px; margin: 0; padding: 0 20px; border: 0; border-radius: 26px; background: #fff; box-shadow: 0 3px 12px rgba(30, 50, 70, .24); font: 500 16px Poppins, sans-serif; color: var(--ink); -webkit-appearance: none; appearance: none; }
-.sea-chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 6px; scrollbar-width: none; }
+.sea-chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px 18px; scrollbar-width: none; touch-action: pan-x; }
+/* centred when they all fit, and free to run to the edge when they do not */
+.sea-chips button:first-child { margin-left: auto; }
+.sea-chips button:last-child { margin-right: auto; }
 .sea-chips::-webkit-scrollbar { display: none; }
 .sea-chips button { flex: none; display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: #fff; box-shadow: 0 2px 8px rgba(30, 50, 70, .2); font-size: 13px; font-weight: 600; }
 .sea-chips i, .results i { flex: none; width: 10px; height: 10px; border-radius: 5px; }
-.results { margin-top: 8px; max-height: 52vh; overflow-y: auto; background: #fff; border-radius: 20px; box-shadow: 0 8px 24px rgba(30, 50, 70, .28); padding: 6px; touch-action: pan-y; }
+.results { width: calc(100% - 24px); max-width: 496px; margin: 8px auto 0; max-height: 52vh; overflow-y: auto; background: #fff; border-radius: 20px; box-shadow: 0 8px 24px rgba(30, 50, 70, .28); padding: 6px; touch-action: pan-y; }
 .results button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 6px 12px; border: 0; border-radius: 14px; background: none; text-align: left; font-weight: 600; }
 .results button span { display: flex; flex-direction: column; min-width: 0; }
 .results small { font-size: 12px; font-weight: 400; color: var(--soft); }
@@ -453,4 +458,3 @@ body.cozy .quote .link { color: #9c4a2a; }
 .search input, .sea-chips button, .map-tools .round, .place-card, .results { background: #fffaf7; }
 .sea-chips button, .search input { box-shadow: 0 6px 16px rgba(120, 70, 40, .16); }
 .map-tools .round { background: #dd6a30; color: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .3); }
-.far .sea-map .card { display: none; }
