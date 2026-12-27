@@ -17,6 +17,26 @@ function q(id, title, min, moods, need, moves, story, extra) {
   return { id, title, min, moods: moods.split(' '), need, moves, story, ...extra };
 }
 
+/* The ready-made goals. `verb` is all the home screen says: what to learn is yours to decide.
+   `things` fill that goal's board. */
+const KIT = {
+  piano: { verb: 'Play piano', sea: 'creativity', icon: 'musical keyboard', things: 'Songs', thing: 'song', hint: 'A theme you love', done: 'I can play it', moods: 'bored tired restless creative' },
+  reading: { verb: 'Read', sea: 'mind', icon: 'open book', things: 'Books', thing: 'book', hint: '', done: 'I read it', moods: 'bored tired curious' },
+  magic: { verb: 'Do magic', sea: 'hands', icon: 'magic wand', things: 'Tricks', thing: 'trick', hint: 'French drop', done: 'I can do it', moods: 'bored restless curious creative' },
+  watercolour: { verb: 'Paint', sea: 'creativity', icon: 'artist palette', things: 'Paintings', thing: 'painting', hint: 'The sea at sunset', done: 'I painted it', moods: 'tired restless curious creative' },
+  sewing: { verb: 'Sew', sea: 'hands', icon: 'thread', things: 'Projects', thing: 'project', hint: 'A tote bag', done: 'I made it', moods: 'bored restless creative' },
+  explore: { verb: 'Go exploring', sea: 'movement', icon: 'compass', things: 'Places', thing: 'place', hint: 'A street I have never walked', done: 'I went', moods: 'bored restless curious' },
+  curiosity: { verb: 'Find something out', sea: 'mind', icon: 'telescope', things: 'Topics', thing: 'topic', hint: 'How octopuses think', done: 'I know it now', moods: 'bored tired curious' }
+};
+// What any other goal calls its things.
+const GENERIC = { things: 'My list', thing: 'thing', hint: 'The first thing to try', done: 'I did it' };
+// Quick picks for the first day; each becomes a goal of your own.
+const STARTERS = [
+  ['Drawing', 'crayon', 'creativity'], ['Cooking', 'cooking', 'hands'], ['Baking', 'cupcake', 'hands'], ['Guitar', 'guitar', 'creativity'],
+  ['Singing', 'microphone', 'creativity'], ['Dancing', 'woman dancing', 'movement'], ['Photography', 'camera', 'creativity'], ['Writing', 'writing hand', 'mind'],
+  ['Languages', 'globe with meridians', 'mind'], ['Running', 'person running', 'movement'], ['Swimming', 'person swimming', 'movement'], ['Gardening', 'potted plant', 'hands']
+];
+
 const GOALS = [
   {
     id: 'piano', name: 'Piano', place: 'Piano Cove', art: 'piano', dream: 'Become a great pianist', media: 'video',

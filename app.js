@@ -85,7 +85,7 @@
   const duration = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
   const fill = text => String(text)
     .replaceAll('{book}', () => (currentBook() && currentBook().title) || (state.profile && state.profile.book) || 'your book')
-    .replaceAll('{song}', () => (state.profile && state.profile.song) || 'your dream song');
+    .replaceAll('{song}', () => (doing('piano')[0] || {}).name || (state.profile && state.profile.song) || 'your dream song');
 
   function when(ms) {
     const midnight = x => new Date(x).setHours(0, 0, 0, 0);
@@ -98,34 +98,26 @@
 
   /* ---------- goals and quests ---------- */
 
-  function customGoal(c) {
-    const lessons = c.steps.map((step, i) => q(`${c.id}-s${i}`, step, 30, 'bored restless curious creative', 'Time and focus', [
-      ['Set it up', `Get what you need for: ${step}.`],
-      ['Do it', 'Work on it with your phone out of reach.', 25],
-      ['Look back', 'What got easier? What comes next?']
-    ], `${c.name}: ${step}.`));
-    const practice = [
-      q(`${c.id}-p15`, `A short round of ${c.name}`, 15, 'bored tired curious creative', 'Whatever you need', [
-        ['Begin small', 'Pick one tiny thing to improve.'], ['Practise', 'Phone away.', 15]
-      ], `You practised ${c.name}.`),
-      q(`${c.id}-p60`, `A deep hour of ${c.name}`, 60, 'restless curious creative', 'An hour to yourself', [
-        ['Choose', 'Pick something slightly too hard.'], ['Stay with it', 'Phone away.', 50], ['Note', 'What did you learn?']
-      ], `You gave ${c.name} a deep hour.`)
-    ];
-    return { id: c.id, name: c.name, art: c.art, dream: c.dream || 'Become really good at this', custom: true, lessons, practice };
-  }
-
-  const allGoals = () => GOALS.map(g => ({ ...g, dream: state.dreams[g.id] || g.dream }))
-    .concat(state.custom.map(customGoal));
-  const findGoal = id => allGoals().find(g => g.id === id);
+  const kitOf = id => KIT[id] || GENERIC;
+  const templates = () => GOALS.map(g => ({ ...g, dream: state.dreams[g.id] || g.dream }));
+  // A goal of your own has no lessons: what goes on its board is up to you.
+  const customGoal = c => ({ id: c.id, name: c.name, art: c.art, icon: c.icon, dream: c.dream || 'Become really good at this', custom: true, lessons: [], practice: [] });
+  const allGoals = () => templates().filter(g => (state.mine || []).includes(g.id)).concat(state.custom.map(customGoal));
+  // Also finds ready-made goals you are not using, so old journal entries keep their names.
+  const findGoal = id => templates().concat(state.custom.map(customGoal)).find(g => g.id === id);
 
   function findQuest(id) {
-    for (const goal of allGoals()) {
+    for (const goal of templates()) {
       const quest = goal.lessons.concat(goal.practice).find(x => x.id === id);
       if (quest) return { ...quest, goal };
     }
     return null;
   }
+
+  const itemsOf = id => state.items.filter(i => i.goalId === id);
+  const findItem = id => state.items.find(i => i.id === id);
+  // What you are working on now, the newest first.
+  const doing = id => itemsOf(id).filter(i => i.status === 'doing').sort((a, b) => b.added - a.added);
 
   const nextLesson = goal => goal.lessons.find(l => !state.done[l.id]);
   const lessonsDone = goal => goal.lessons.filter(l => state.done[l.id]).length;
@@ -151,9 +143,9 @@
     };
   }
 
-  /* ---------- three suggestions for a mood ---------- */
+  /* ---------- three goals for a mood ---------- */
 
-  // The same day and mood give the same three, so there is nothing to keep refreshing.
+  // A number from a piece of text: the same text always gives the same one.
   function chance(text) {
     let n = 2166136261;
     for (let i = 0; i < text.length; i++) n = Math.imul(n ^ text.charCodeAt(i), 16777619);
@@ -161,40 +153,18 @@
     return (((n ^ (n >>> 15)) >>> 0) + 1) / 4294967297;
   }
 
-  function needsCheckIn(goal) {
-    if (!goalSessions(goal.id).length) return false;
-    const last = goalMemories(goal.id).at(-1);
-    return !last || Date.now() - last.date > 14 * 86400000;
-  }
-
+  // The same day and mood give the same three goals, so there is nothing to keep refreshing.
   function suggestions(mood) {
     const day = dayKey(Date.now());
-    const doneToday = new Set(state.sessions.filter(s => dayKey(s.date) === day).map(s => s.questId));
-    const pool = [];
-    allGoals().filter(g => !state.paused[g.id]).forEach(goal => {
-      const next = nextLesson(goal);
-      if (next) pool.push({ quest: next, goal, weight: 3 });
-      const ready = quest => !quest.after ||
-        (quest.after === 'any' ? goal.lessons.some(l => state.done[l.id]) : Boolean(state.done[quest.after]));
-      goal.practice.filter(ready).forEach(quest => {
-        const book = goal.id === 'reading' && quest.page && currentBook();
-        const weight = quest.id.endsWith('checkin') && needsCheckIn(goal) ? 6 : book && book.by ? 3 : 1;
-        pool.push({ quest, goal, weight });
-      });
-    });
-    const ranked = pool.filter(c => !doneToday.has(c.quest.id))
-      .map(c => ({ ...c, rank: Math.pow(chance(`${day}|${mood}|${c.quest.id}`), 1 / c.weight) }))
-      .sort((a, b) => b.rank - a.rank);
-    const chosen = [];
-    const take = test => ranked.forEach(c => {
-      if (chosen.length < 3 && !chosen.includes(c) && test(c)) chosen.push(c);
-    });
-    const fits = c => c.quest.moods.includes(mood);
-    const newGoal = c => !chosen.some(x => x.goal.id === c.goal.id);
-    take(c => fits(c) && newGoal(c));
-    take(fits);
-    take(newGoal);
-    return chosen;
+    const lately = id => goalSessions(id).some(s => Date.now() - s.date < 2 * 86400000);
+    return allGoals().filter(g => !state.paused[g.id])
+      .map(goal => {
+        const weight = (doing(goal.id).length ? 3 : 1) * (lately(goal.id) ? 0.5 : 1);
+        return { goal, fits: !KIT[goal.id] || KIT[goal.id].moods.includes(mood), rank: Math.pow(chance(`${day}|${mood}|${goal.id}`), 1 / weight) };
+      })
+      .sort((a, b) => Number(b.fits) - Number(a.fits) || b.rank - a.rank)
+      .slice(0, 3)
+      .map(c => c.goal);
   }
 
   /* ---------- moving around ---------- */
@@ -230,14 +200,44 @@
 
   const bar = share => h('div', { class: 'progress' }, h('span', { style: `width:${Math.round(Math.min(1, share) * 100)}%` }));
 
+  /* ---------- pictures ---------- */
+
+  // The picture of a goal: a drawing for the ready-made ones, your chosen picture for the others.
+  function goalPicture(goal, className) {
+    if (goal && goal.icon) return h('img', { class: `${className} picture`, src: Icons.src(goal.icon), alt: '' });
+    return artImage(goal ? goal.art : 'summit', className);
+  }
+
+  const findIcon = name => Icons.all()
+    .then(list => list.find(i => i.n.toLowerCase() === name.toLowerCase()) || Icons.search(list, name, 1)[0] || list.find(i => i.n === 'glowing star'))
+    .catch(() => null);
+
+  // A picture from the set by name; it fills in as soon as the set has arrived.
+  function namedIcon(name, className) {
+    const img = h('img', { class: `${className} waiting`, alt: '' });
+    findIcon(name).then(icon => { if (icon) { img.src = Icons.src(icon); img.classList.remove('waiting'); } });
+    return img;
+  }
+
+  // The small picture of a goal.
+  const badge = (goal, className) => (KIT[goal.id] ? namedIcon(KIT[goal.id].icon, className) : goalPicture(goal, className));
+
+  // Adds a goal of your own. Its picture is guessed from its name unless you chose one.
+  async function makeGoal({ name, icon, sea, spot }) {
+    const picture = icon || await findIcon(name);
+    const id = `c_${Store.uid()}`;
+    state.custom.push({ id, name: (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 40), dream: '', art: 'summit', icon: picture ? Icons.keep(picture) : null, spot: spot ?? -1, sea: sea || 'line', steps: [] });
+    return id;
+  }
+
+  const templateNamed = name => GOALS.find(g => g.name.toLowerCase() === name.trim().toLowerCase());
+
   /* ---------- welcome ---------- */
 
   function onboarding() {
     const name = h('input', { type: 'text', maxlength: 40, autocomplete: 'nickname', required: true });
     const dream = h('input', { type: 'text', maxlength: 160 });
     dream.value = Store.DEFAULT_DREAM;
-    const book = h('input', { type: 'text', maxlength: 80 });
-    const song = h('input', { type: 'text', maxlength: 80 });
     return [
       artImage('summit', 'welcome-art'),
       h('form', {
@@ -247,7 +247,7 @@
           if (!name.value.trim()) { name.focus(); return; }
           state.profile = {
             name: name.value.trim(), dream: dream.value.trim() || Store.DEFAULT_DREAM,
-            book: book.value.trim(), song: song.value.trim(), photo: '', since: Date.now()
+            book: '', song: '', photo: '', since: Date.now()
           };
           save();
           render();
@@ -257,25 +257,91 @@
         h('p', { class: 'soft' }, 'Become the greatest version of yourself, one adventure at a time.'),
         h('label', {}, 'What should your crew call you?', name),
         h('label', {}, 'Your great dream', dream),
-        h('label', {}, 'What are you reading? (optional)', book),
-        h('label', {}, 'A song you dream of playing (optional)', song),
-        h('button', { type: 'submit', class: 'cta' }, 'Raise the sails'))
+        h('button', { type: 'submit', class: 'cta' }, 'Next: my goals'))
+    ];
+  }
+
+  // The first draft of your world: you say what your goals are.
+  let draft = null;
+  function choosePage() {
+    // Someone who already had the app starts with what they had ticked.
+    const already = state.sessions.length > 0 || state.books.length > 0 || Object.keys(state.done).length > 0 || Date.now() - state.profile.since > 86400000;
+    draft = draft || { picked: new Set(already ? GOALS.map(g => g.id) : []), extra: [], typed: '', busy: false };
+    const tile = (key, label, picture) => h('button', {
+      type: 'button', class: 'tile', 'aria-pressed': String(draft.picked.has(key)),
+      onclick: () => { if (!draft.picked.delete(key)) draft.picked.add(key); render(); }
+    }, picture, h('span', {}, label));
+
+    const own = h('input', { type: 'text', maxlength: 40, placeholder: 'Anything else: pottery, handstands…', 'aria-label': 'Another goal' });
+    own.value = draft.typed;
+    own.addEventListener('input', () => { draft.typed = own.value; });
+
+    const finish = async () => {
+      draft.busy = true;
+      render();
+      state.mine = GOALS.filter(g => draft.picked.has(g.id)).map(g => g.id);
+      for (const [label, icon, sea] of STARTERS) {
+        if (draft.picked.has(`new:${label}`)) await makeGoal({ name: label, sea, icon: await findIcon(icon) });
+      }
+      for (const name of draft.extra) if (draft.picked.has(`own:${name}`)) await makeGoal({ name });
+      draft = null;
+      save();
+      nav.tab = 'today';
+      render();
+    };
+
+    const have = new Set(state.custom.map(c => c.name.toLowerCase()));
+    return [
+      h('div', { class: 'choose' },
+        h('h1', {}, already ? 'Which goals are yours?' : 'What do you want to get good at?'),
+        h('p', { class: 'soft' }, 'Tap all that are yours. Each becomes an island. You can add more any day.'),
+        h('div', { class: 'tiles' },
+          GOALS.map(g => tile(g.id, g.name, namedIcon(KIT[g.id].icon, 'tile-icon'))),
+          STARTERS.filter(([label]) => !have.has(label.toLowerCase())).map(([label, icon]) => tile(`new:${label}`, label, namedIcon(icon, 'tile-icon'))),
+          draft.extra.map(name => tile(`own:${name}`, name, namedIcon(name, 'tile-icon')))),
+        h('form', {
+          class: 'add-own',
+          onsubmit: e => {
+            e.preventDefault();
+            const name = own.value.trim();
+            if (!name) { own.focus(); return; }
+            const ready = templateNamed(name);
+            if (ready) draft.picked.add(ready.id);
+            else {
+              if (!draft.extra.includes(name)) draft.extra.push(name);
+              draft.picked.add(`own:${name}`);
+            }
+            draft.typed = '';
+            render();
+          }
+        }, own, h('button', { type: 'submit', class: 'ghost' }, 'Add')),
+        h('button', { class: 'cta', disabled: draft.busy || (!draft.picked.size && !state.custom.length), onclick: finish }, draft.busy ? 'Making your islands…' : 'Make my islands'))
     ];
   }
 
   /* ---------- today ---------- */
 
-  function adventureCard({ quest, goal }) {
-    const art = ART[goal.art];
-    const open = () => push({ name: 'quest', id: quest.id });
-    return h('article', { class: `adventure${art.dark ? ' dark' : ''}`, style: `background:linear-gradient(${art.sky} 50%, ${art.floor} 50%)` },
-      h('img', { src: `art/${goal.art}.svg`, alt: '', style: `object-position:${art.focus}`, onclick: open }),
-      h('div', { class: 'adventure-text' }, h('h3', {}, fill(quest.title)), h('p', {}, `${goal.name} · ${duration(quest.min)}`)),
-      h('button', { class: 'adventure-start', onclick: open }, 'Start'));
+  // Only the goal is suggested. What to do in it is yours to choose.
+  function goalCard(goal) {
+    const item = doing(goal.id)[0];
+    const book = goal.id === 'reading' && currentBook();
+    const title = KIT[goal.id] ? KIT[goal.id].verb : goal.name;
+    const sub = book ? book.title : item ? `Working on: ${item.name}` : 'You choose what';
+    const open = () => push({ name: 'goal', id: goal.id });
+    const art = !goal.icon && ART[goal.art];
+    return h('article', {
+      class: `adventure${art && art.dark ? ' dark' : ''}${art ? '' : ' own'}`,
+      style: art ? `background:linear-gradient(${art.sky} 50%, ${art.floor} 50%)` : ''
+    },
+      art ? h('img', { src: `art/${goal.art}.svg`, alt: '', style: `object-position:${art.focus}`, onclick: open })
+        : h('button', { class: 'plain own-picture', 'aria-label': `Open ${goal.name}`, onclick: open }, goalPicture(goal, 'own-icon')),
+      h('div', { class: 'adventure-text' }, h('h3', {}, title), h('p', {}, sub)),
+      h('button', { class: 'adventure-start', onclick: open }, 'Let’s go'));
   }
 
   function todayTab() {
     const active = state.active && findQuest(state.active.questId);
+    const practising = state.practice && findGoal(state.practice.goalId);
     const picks = suggestions(state.mood);
     return [
       h('header', { class: 'hello' },
@@ -284,6 +350,8 @@
       state.news && h('div', { class: 'banner' },
         h('span', {}, 'A new look! What you logged before is in your Journal.'),
         h('button', { class: 'link', onclick: () => { state.news = false; save(); render(); } }, 'OK')),
+      practising && h('button', { class: 'banner continue', onclick: () => push({ name: 'practise' }) },
+        h('span', {}, `Still practising: ${practising.name}`), h('b', {}, '›')),
       active && h('button', { class: 'banner continue', onclick: () => push({ name: 'quest', id: active.id }) },
         h('span', {}, `Continue: ${fill(active.title)}`), h('b', {}, '›')),
       h('h2', { class: 'small-title' }, 'How do you feel?'),
@@ -296,8 +364,13 @@
         h('h2', {}, 'Your adventure now'),
         picks.length > 1 && h('span', { class: 'soft' }, `swipe for ${picks.length - 1} more`)),
       picks.length
-        ? h('div', { class: 'carousel' }, picks.map(adventureCard))
-        : h('p', { class: 'soft pad' }, 'You have done everything for today. Rest is part of the voyage.')
+        ? h('div', { class: 'carousel' }, picks.map(goalCard))
+        : h('p', { class: 'soft pad' }, 'Add a goal below and your first adventure appears here.'),
+      h('div', { class: 'row-title' }, h('h2', {}, 'My goals')),
+      h('div', { class: 'tiles mine' },
+        allGoals().filter(g => !state.paused[g.id]).map(goal => h('button', { class: 'tile', onclick: () => push({ name: 'goal', id: goal.id }) },
+          badge(goal, 'tile-icon'), h('span', {}, goal.name))),
+        h('button', { class: 'tile add', onclick: () => push({ name: 'newgoal' }) }, h('b', { 'aria-hidden': 'true' }, '+'), h('span', {}, 'New goal')))
     ];
   }
 
@@ -414,6 +487,7 @@
     if (!session) { nav.stack = []; return todayTab(); }
     const quest = findQuest(session.questId);
     const goal = quest ? quest.goal : findGoal(session.goalId);
+    const item = session.itemId && findItem(session.itemId);
     const attached = memories.filter(m => m.sessionId === session.id);
     const feelings = quest && quest.taste ? ['Loved it', 'Not sure', 'Not for me'] : ['Loved it', 'Okay', 'Hard'];
     const note = h('textarea', { maxlength: 2000, 'aria-label': 'Note', oninput: () => { session.note = note.value.trim(); save(); } });
@@ -432,16 +506,18 @@
     if (reached) pageNumber.value = reached;
 
     return [
-      artImage(goal ? goal.art : 'summit', 'done-art'),
+      goalPicture(goal, 'done-art'),
       h('div', { class: 'sheet center-text' },
         h('h1', {}, 'You did it!'),
         h('p', {}, session.story),
         h('p', { class: 'reward' }, `+ ${money(session.minutes * Store.PER_MINUTE)} doubloons`),
         h('div', { class: 'keep' },
-          h('h2', {}, quest && quest.record ? 'Add your video' : 'Keep this moment'),
+          h('h2', {}, item ? 'Film your try' : quest && quest.record ? 'Add your video' : 'Keep this moment'),
           attached.length > 0 && h('div', { class: 'grid' }, attached.map(thumb)),
-          h('button', { class: quest && quest.record && !attached.length ? 'cta' : 'ghost', onclick: () => addMemory(session.goalId, session.id) },
+          h('button', { class: quest && quest.record && !attached.length ? 'cta' : 'ghost', onclick: () => addMemory(session.goalId, session.id, session.itemId) },
             attached.length ? 'Add another' : 'Add a video or photo')),
+        item && item.status !== 'done' && h('button', { class: 'ghost wide', onclick: () => setStatus(item, 'done') }, `${kitOf(item.goalId).done}!`),
+        item && item.status === 'done' && h('p', { class: 'reward' }, `${kitOf(item.goalId).done}!`),
         h('h2', {}, 'How was it?'),
         h('div', { class: 'choices' }, feelings.map(feeling =>
           h('button', {
@@ -464,13 +540,13 @@
 
   /* ---------- videos and photos ---------- */
 
-  function addMemory(goalId, sessionId) {
+  function addMemory(goalId, sessionId, itemId) {
     picker.onchange = () => {
       const file = picker.files[0];
       picker.value = '';
       if (!file) return;
       if (!/^(video|image)\//.test(file.type)) { alert('Please choose a video or a photo.'); return; }
-      push({ name: 'memory', file, goalId, sessionId });
+      push({ name: 'memory', file, goalId, sessionId, itemId });
     };
     picker.click();
   }
@@ -538,7 +614,7 @@
           const [y, m, d] = date.value.split('-').map(Number);
           const chosen = date.value === inputDate(Date.now()) ? Date.now() : new Date(y, m - 1, d, 12).getTime();
           const meta = {
-            id: Store.uid(), goalId: page.goalId || goal.value, sessionId: page.sessionId || '',
+            id: Store.uid(), goalId: page.goalId || goal.value, sessionId: page.sessionId || '', itemId: page.itemId || '',
             date: chosen, type, caption: caption.value.trim(), size: page.file.size,
             thumb: await makeThumb(page.url, type)
           };
@@ -623,22 +699,222 @@
 
   /* ---------- goals ---------- */
 
+  const ITEM_REWARD = 1000000;
+  const STATUSES = [['someday', 'Someday'], ['doing', 'Working on'], ['done', 'Got it']];
+
   function goalRow(goal) {
     const minutes = minutesOf(goalSessions(goal.id));
-    const count = goalMemories(goal.id).length;
-    const total = goal.lessons.length;
+    const items = itemsOf(goal.id);
     return h('button', { class: `goal-row${state.paused[goal.id] ? ' paused' : ''}`, onclick: () => push({ name: 'goal', id: goal.id }) },
-      artImage(goal.art, ''),
+      badge(goal, 'row-icon'),
       h('span', { class: 'goal-info' },
         h('b', {}, goal.name),
-        h('span', { class: 'soft small' },
-          [level(minutes).name, minutes && duration(minutes), count && `${count} ${count === 1 ? 'memory' : 'memories'}`].filter(Boolean).join(' · ')),
-        total > 0 && bar(lessonsDone(goal) / total)));
+        h('span', { class: 'soft small' }, [level(minutes).name, minutes && duration(minutes)].filter(Boolean).join(' · ')),
+        items.length > 0 && bar(items.filter(i => i.status === 'done').length / items.length)));
+  }
+
+  // Only ordinary web addresses are ever opened.
+  function linkIn(text) {
+    const found = /https?:\/\/\S+/i.exec(text) || /^\s*(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?\s*$/i.exec(text);
+    if (!found) return '';
+    const raw = found[0].trim();
+    try {
+      const url = new URL(/^https?:/i.test(raw) ? raw : `https://${raw}`);
+      return /^https?:$/.test(url.protocol) ? url.href : '';
+    } catch (e) { return ''; }
+  }
+
+  function learnFrom(item) {
+    const url = linkIn(item.from);
+    if (!url) return item.from ? h('p', {}, item.from) : null;
+    const rest = item.from.replace(/https?:\/\/\S+/i, '').trim();
+    return [
+      rest && rest !== item.from.trim() && h('p', {}, rest),
+      h('a', { class: 'ghost wide learn', href: url, target: '_blank', rel: 'noopener noreferrer' }, `Open ${new URL(url).hostname.replace(/^www\./, '')}`)
+    ];
+  }
+
+  function startPractice(goalId, itemId) {
+    state.practice = { goalId, itemId: itemId || '', start: Date.now() };
+    save();
+    push({ name: 'practise' });
+  }
+
+  function setStatus(item, status) {
+    if (item.status === status) return;
+    item.status = status;
+    item.done = status === 'done' ? Date.now() : 0;
+    // The first time you get something, the journal remembers it.
+    if (status === 'done' && !state.sessions.some(s => s.itemId === item.id && s.questId === 'done')) {
+      state.sessions.unshift({
+        id: Store.uid(), date: Date.now(), goalId: item.goalId, itemId: item.id, questId: 'done', title: item.name,
+        story: `You got it: ${item.name}.`, minutes: 0, note: '', feeling: ''
+      });
+      state.bounty += ITEM_REWARD;
+    }
+    save();
+    render();
+  }
+
+  const triesOf = id => memories.filter(m => m.itemId === id);
+
+  function itemCard(goal, item) {
+    const tries = triesOf(item.id);
+    const last = tries.at(-1);
+    return h('button', { class: `item ${item.status}`, onclick: () => push({ name: 'item', id: item.id }) },
+      h('span', { class: 'item-picture' }, last && last.thumb ? h('img', { class: 'item-photo', src: last.thumb, alt: '' }) : badge(goal, 'item-icon')),
+      h('b', {}, item.name),
+      tries.length > 0 && h('span', { class: 'soft small' }, `${tries.length} ${tries.length === 1 ? 'memory' : 'memories'}`));
+  }
+
+  // The board: everything you chose to learn or make, and how far each has come.
+  function board(goal) {
+    const kit = kitOf(goal.id);
+    const items = itemsOf(goal.id);
+    const section = (title, status) => {
+      const list = items.filter(i => i.status === status);
+      return list.length > 0 && [h('h3', { class: 'board-title' }, `${title} · ${list.length}`), h('div', { class: 'board' }, list.map(i => itemCard(goal, i)))];
+    };
+    return [
+      h('h2', {}, goal.custom ? kit.things : `My ${kit.things.toLowerCase()}`),
+      !items.length && h('p', { class: 'soft' }, `Nothing here yet. You decide: add your first ${kit.thing}, and where you want to learn it from.`),
+      section('Working on', 'doing'),
+      section('Got it', 'done'),
+      section('Someday', 'someday'),
+      h('button', { class: 'cta', onclick: () => push({ name: 'newitem', goalId: goal.id }) }, `+ Add a ${kit.thing}`),
+      h('button', { class: 'ghost wide', onclick: () => startPractice(goal.id) }, 'Just practise, and keep the time')
+    ];
+  }
+
+  function newItemPage(page) {
+    const goal = findGoal(page.goalId);
+    if (!goal) { nav.stack = []; return todayTab(); }
+    const kit = kitOf(goal.id);
+    page.values = page.values || { name: '', from: '', status: 'doing' };
+    const field = (key, el) => {
+      el.value = page.values[key];
+      el.addEventListener('input', () => { page.values[key] = el.value; });
+      return el;
+    };
+    const name = field('name', h('input', { type: 'text', maxlength: 80, placeholder: kit.hint }));
+    const from = field('from', h('input', { type: 'text', maxlength: 500, placeholder: 'Paste a video link, or write a few words', autocapitalize: 'off' }));
+    return [
+      pageHead(`New ${kit.thing}`),
+      h('form', {
+        class: 'pad',
+        onsubmit: e => {
+          e.preventDefault();
+          if (!name.value.trim()) { name.focus(); return; }
+          state.items.push({ id: Store.uid(), goalId: goal.id, name: name.value.trim(), from: from.value.trim(), note: '', status: page.values.status, added: Date.now(), done: 0 });
+          save();
+          pop();
+        }
+      },
+        h('label', {}, `Which ${kit.thing}?`, name),
+        h('label', {}, 'Where will you learn it? (optional)', from),
+        h('div', { class: 'choices' }, STATUSES.slice(0, 2).map(([value, label]) => h('button', {
+          type: 'button', 'aria-pressed': String(page.values.status === value), onclick: () => { page.values.status = value; render(); }
+        }, label))),
+        h('button', { type: 'submit', class: 'cta' }, 'Add to my board'))
+    ];
+  }
+
+  const thenNow = list => list.length >= 2 && h('div', { class: 'then-now' },
+    h('div', {}, thumb(list[0]), h('span', { class: 'small' }, `Then · ${Film.niceDate(list[0].date)}`)),
+    h('div', {}, thumb(list.at(-1)), h('span', { class: 'small' }, `Now · ${Film.niceDate(list.at(-1).date)}`)));
+
+  function itemPage(page) {
+    const item = findItem(page.id);
+    const goal = item && findGoal(item.goalId);
+    if (!goal) { nav.stack = []; return todayTab(); }
+    const tries = triesOf(item.id);
+    const note = h('textarea', { maxlength: 2000, 'aria-label': 'Notes', oninput: () => { item.note = note.value; save(); } });
+    note.value = item.note;
+    const from = h('input', { type: 'text', maxlength: 500, 'aria-label': 'Where will you learn it?', placeholder: 'Paste a video link, or write a few words', autocapitalize: 'off' });
+    from.value = item.from;
+    return [
+      pageHead(goal.name),
+      h('div', { class: 'pad' },
+        h('h1', { class: 'item-name' }, item.name),
+        h('div', { class: 'choices' }, STATUSES.map(([value, label]) => h('button', {
+          type: 'button', 'aria-pressed': String(item.status === value), onclick: () => setStatus(item, value)
+        }, label))),
+        item.status === 'done' && h('p', { class: 'reward center-text' }, `${kitOf(goal.id).done}! ${item.done ? Film.niceDate(item.done) : ''}`),
+        h('div', { class: 'card' },
+          h('b', {}, 'Learn it from'),
+          page.editing || !item.from
+            ? h('form', {
+              onsubmit: e => {
+                e.preventDefault();
+                item.from = from.value.trim();
+                page.editing = false;
+                save();
+                render();
+              }
+            }, from, h('button', { type: 'submit', class: 'ghost wide' }, 'Save'))
+            : [learnFrom(item), h('button', { class: 'link', onclick: () => { page.editing = true; render(); } }, 'Change')]),
+        h('button', { class: 'cta', onclick: () => startPractice(goal.id, item.id) }, 'Practise now'),
+        h('h2', {}, 'My tries'),
+        !tries.length && h('p', { class: 'soft' }, 'Film a first try, however rough. Later you can watch how far you came.'),
+        thenNow(tries),
+        tries.length > 0 && h('div', { class: 'grid' }, tries.slice().reverse().map(thumb)),
+        tries.length > 1 && h('button', { class: 'cta', onclick: () => openFilm(tries, item.name) }, `Watch my film (${tries.length})`),
+        h('button', { class: 'ghost wide', onclick: () => addMemory(goal.id, '', item.id) }, '+ Add a video or photo'),
+        h('label', {}, 'Notes (optional)', note),
+        h('button', {
+          class: 'link center',
+          onclick: () => {
+            if (!confirm(`Remove “${item.name}” from your board? Your videos and journal stay.`)) return;
+            state.items = state.items.filter(i => i.id !== item.id);
+            save();
+            pop();
+          }
+        }, 'Remove from my board'))
+    ];
+  }
+
+  function practisePage() {
+    const p = state.practice;
+    const goal = p && findGoal(p.goalId);
+    if (!goal) { nav.stack = []; return todayTab(); }
+    const item = p.itemId && findItem(p.itemId);
+    const clock = h('p', { class: 'clock', role: 'timer' });
+    const draw = () => {
+      const s = Math.max(0, Math.floor((Date.now() - p.start) / 1000));
+      clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
+    draw();
+    ticker = setInterval(draw, 1000);
+    const done = () => {
+      const minutes = Math.min(240, Math.max(1, Math.round((Date.now() - p.start) / 60000)));
+      const session = {
+        id: Store.uid(), date: Date.now(), goalId: goal.id, questId: 'practise', ...(item ? { itemId: item.id } : {}),
+        title: item ? item.name : goal.name, story: item ? `You practised ${item.name}.` : `You gave time to ${goal.name.toLowerCase()}.`,
+        minutes, note: '', feeling: ''
+      };
+      state.sessions.unshift(session);
+      state.bounty += minutes * Store.PER_MINUTE;
+      state.practice = null;
+      save();
+      nav.stack = [{ name: 'done', sessionId: session.id }];
+      render();
+    };
+    return [
+      h('div', { class: 'play-top' }, backButton('Leave it running'), h('span', { class: 'round spacer' })),
+      goalPicture(goal, 'play-art'),
+      h('div', { class: 'play-text center-text' },
+        h('p', { class: 'soft' }, goal.name),
+        h('h1', {}, item ? item.name : KIT[goal.id] ? KIT[goal.id].verb : goal.name),
+        clock,
+        item && learnFrom(item)),
+      h('div', { class: 'play-actions' },
+        h('button', { class: 'ghost', onclick: () => { state.practice = null; save(); pop(); } }, 'Don’t count it'),
+        h('button', { class: 'cta', onclick: done }, 'I’m done'))
+    ];
   }
 
   // Each kind of goal has its own sea. What fits none of them lies on the Grand Line.
-  const KINDS = { piano: 'creativity', watercolour: 'creativity', reading: 'mind', curiosity: 'mind', magic: 'hands', sewing: 'hands', explore: 'movement' };
-  const seaOf = goal => (goal.custom ? state.custom.find(c => c.id === goal.id).sea || 'line' : KINDS[goal.id]);
+  const seaOf = goal => (goal.custom ? state.custom.find(c => c.id === goal.id).sea || 'line' : KIT[goal.id].sea);
 
   // Where each goal lies. Your own goals take the place of an undiscovered island in their sea.
   function seaPlaces() {
@@ -654,7 +930,10 @@
       taken.add(spot);
       places[goal.id] = SeaMap.UNKNOWN[spot];
     });
-    return { places, hidden: SeaMap.UNKNOWN.map((_, i) => i).filter(i => !taken.has(i)) };
+    // Land still waiting: the unused places, and those of ready-made goals you did not pick.
+    const hidden = SeaMap.UNKNOWN.map((p, spot) => ({ ...p, spot })).filter(p => !taken.has(p.spot))
+      .concat(Object.keys(KIT).filter(id => !(state.mine || []).includes(id)).map(id => ({ ...SeaMap.KNOWN[id], sea: KIT[id].sea, spot: -1 })));
+    return { places, hidden };
   }
 
   // A message in a bottle is one of your own saved passages, a different one each day.
@@ -672,16 +951,15 @@
     const { places, hidden } = seaPlaces();
 
     const islands = active.map(goal => {
-      const done = lessonsDone(goal);
-      const total = goal.id === 'curiosity' ? 0 : goal.lessons.length;
+      const items = itemsOf(goal.id);
+      const got = items.filter(i => i.status === 'done').length;
       const rank = level(minutesOf(goalSessions(goal.id))).name;
-      const stage = total && done === total ? 3 : total && done * 2 >= total ? 2 : done || goalSessions(goal.id).length ? 1 : 0;
       return {
-        id: goal.id, art: goal.art, stage, about: goal.name, sea: seaOf(goal),
+        id: goal.id, art: goal.art, picture: goal.icon ? Icons.src(goal.icon) : '', about: goal.name, sea: places[goal.id].sea || seaOf(goal),
         name: goal.place || `${goal.name} Isle`, x: places[goal.id].x, y: places[goal.id].y,
         sub: goal.id === 'reading' && state.books.length
           ? `${state.books.filter(b => b.status === 'read').length} books read`
-          : total ? `${rank} · ${done}/${total}` : rank
+          : items.length ? `${rank} · ${got}/${items.length}` : rank
       };
     });
 
@@ -692,7 +970,7 @@
         islands, hidden, shipAt: last && last.goalId, bottle: bottleNote(), away: goals.length - active.length
       }, mapView, {
         island: id => push({ name: 'goal', id }),
-        mystery: spot => push({ name: 'newgoal', spot, sea: SeaMap.UNKNOWN[spot].sea }),
+        mystery: land => push({ name: 'newgoal', spot: land.spot, sea: land.sea }),
         add: () => push({ name: 'newgoal' }),
         away: () => push({ name: 'away' })
       });
@@ -718,9 +996,7 @@
     return [
       h('h2', {}, 'Your journey on film'),
       list.length === 0 && h('p', { class: 'soft' }, 'Add your Day 1, even if it is rough. One day you will love watching it.'),
-      list.length >= 2 && h('div', { class: 'then-now' },
-        h('div', {}, thumb(list[0]), h('span', { class: 'small' }, `Then · ${Film.niceDate(list[0].date)}`)),
-        h('div', {}, thumb(list.at(-1)), h('span', { class: 'small' }, `Now · ${Film.niceDate(list.at(-1).date)}`))),
+      thenNow(list),
       list.length > 0 && h('button', { class: 'cta', onclick: () => openFilm(list, `${goal.name}: my journey`) }, `Watch my film (${list.length})`),
       list.length > 0 && h('div', { class: 'grid' }, list.slice().reverse().map(thumb)),
       h('button', { class: 'ghost wide', onclick: () => addMemory(goal.id) }, '+ Add a video or photo')
@@ -733,14 +1009,13 @@
     if (goal.id === 'reading') return nookPage(goal, page);
     const minutes = minutesOf(goalSessions(goal.id));
     const rank = level(minutes);
-    const list = goalMemories(goal.id);
     const next = nextLesson(goal);
     const facts = goal.id === 'curiosity';
     const dream = h('input', { type: 'text', maxlength: 160, 'aria-label': 'What does great look like?' });
     dream.value = goal.dream;
 
     return [
-      h('div', { class: 'hero short' }, artImage(goal.art, 'hero-art'), backButton()),
+      h('div', { class: `hero short${goal.icon ? ' own' : ''}` }, goalPicture(goal, 'hero-art'), backButton()),
       h('div', { class: 'sheet' },
         h('div', { class: 'title-row' }, h('h1', {}, goal.place || goal.name), goal.place && h('span', { class: 'chip' }, goal.name)),
         page.editing
@@ -758,6 +1033,12 @@
           }, dream, h('button', { type: 'submit', class: 'ghost wide' }, 'Save my dream'))
           : h('p', { class: 'dream' }, `“${goal.dream}” `,
             h('button', { class: 'link', onclick: () => { page.editing = true; render(); } }, 'Edit')),
+
+        board(goal),
+        facts && h('div', { class: 'row' },
+          next && h('button', { class: 'ghost', onclick: () => push({ name: 'quest', id: next.id }) }, 'Tell me a fact'),
+          h('button', { class: 'ghost', onclick: () => push({ name: 'facts' }) }, `Things I know (${state.facts.length})`)),
+
         h('div', { class: 'card' },
           h('div', { class: 'between' }, h('b', {}, rank.name), h('span', { class: 'soft' }, `${duration(minutes)} so far`)),
           bar(rank.share),
@@ -765,29 +1046,21 @@
 
         filmSection(goal),
 
-        facts
-          ? [
-            h('h2', {}, 'Facts to tell'),
-            next
-              ? h('button', { class: 'cta', onclick: () => push({ name: 'quest', id: next.id }) }, 'Learn a new one')
-              : h('p', { class: 'soft' }, 'You know them all.'),
-            h('button', { class: 'ghost wide', onclick: () => push({ name: 'facts' }) }, `Things you know (${state.facts.length})`)
-          ]
-          : goal.lessons.length > 0 && [
-            h('h2', {}, `The path · ${lessonsDone(goal)} of ${goal.lessons.length}`),
-            goal.lessons.map((l, i) => pathRow(goal, l, state.done[l.id] ? '✓' : i + 1,
-              state.done[l.id] ? 'done' : next && next.id === l.id ? 'next' : ''))
-          ],
-        goal.lessons.some(l => state.skipped[l.id]) && h('button', {
-          class: 'link',
-          onclick: () => {
-            goal.lessons.filter(l => state.skipped[l.id]).forEach(l => { delete state.done[l.id]; delete state.skipped[l.id]; });
-            save();
-            render();
-          }
-        }, 'Untick lessons I marked as known'),
-        goal.practice.length > 0 && [h('h2', {}, 'Any day'), goal.practice.map(p => pathRow(goal, p, '↻', ''))],
+        // Lessons written in advance stay out of the way unless you look for them.
+        !facts && goal.lessons.length > 0 && h('details', { class: 'card', open: page.ideas, ontoggle: e => { page.ideas = e.target.open; } },
+          h('summary', {}, 'Ideas, if you want them'),
+          goal.lessons.map((l, i) => pathRow(goal, l, state.done[l.id] ? '✓' : i + 1, state.done[l.id] ? 'done' : '')),
+          goal.practice.map(p => pathRow(goal, p, '↻', '')),
+          goal.lessons.some(l => state.skipped[l.id]) && h('button', {
+            class: 'link',
+            onclick: () => {
+              goal.lessons.filter(l => state.skipped[l.id]).forEach(l => { delete state.done[l.id]; delete state.skipped[l.id]; });
+              save();
+              render();
+            }
+          }, 'Untick lessons I marked as known')),
 
+        goal.custom && h('button', { class: 'link center', onclick: () => push({ name: 'icons', goalId: goal.id }) }, 'Change picture'),
         h('div', { class: 'between foot' },
           h('button', {
             class: 'link',
@@ -797,60 +1070,124 @@
               render();
             }
           }, state.paused[goal.id] ? 'Bring this goal back' : 'Put this goal away'),
-          goal.custom && h('button', {
-            class: 'link',
-            onclick: () => {
-              if (!confirm(`Delete the goal “${goal.name}”? Your journal entries and memories stay.`)) return;
-              state.custom = state.custom.filter(c => c.id !== goal.id);
-              save();
-              pop();
-            }
-          }, 'Delete goal')))
+          h('button', { class: 'link', onclick: () => removeGoal(goal) }, goal.custom ? 'Delete goal' : 'Not my goal')))
     ];
   }
 
+  function removeGoal(goal) {
+    if (!confirm(`Remove “${goal.name}” from your goals? Your journal and videos stay.`)) return;
+    if (goal.custom) {
+      state.custom = state.custom.filter(c => c.id !== goal.id);
+      state.items = state.items.filter(i => i.goalId !== goal.id);
+    } else state.mine = state.mine.filter(id => id !== goal.id); // its board waits, in case you come back
+    if (state.practice && state.practice.goalId === goal.id) state.practice = null;
+    delete state.paused[goal.id];
+    save();
+    pop();
+  }
+
+  /* ---------- a new goal, in a few seconds ---------- */
+
   function newGoalPage(page) {
-    page.art = page.art || 'summit';
     page.sea = page.sea || 'line';
-    page.values = page.values || { name: '', dream: '', steps: '' };
-    const field = (key, el) => {
-      el.value = page.values[key];
-      el.addEventListener('input', () => { page.values[key] = el.value; });
-      return el;
-    };
-    const name = field('name', h('input', { type: 'text', maxlength: 40, placeholder: 'Cooking, dancing, history…' }));
-    const dream = field('dream', h('input', { type: 'text', maxlength: 160 }));
-    const steps = field('steps', h('textarea', { maxlength: 2000, placeholder: 'One step per line' }));
+    page.typed = page.typed || '';
+    const name = h('input', { type: 'text', maxlength: 40, placeholder: 'Pottery, Japanese, handstands…', 'aria-label': 'Your new goal' });
+    name.value = page.typed;
+    const choices = h('div', { class: 'icon-row' });
+    // Suggests pictures as you type, without redrawing the page (the keyboard would close).
+    const suggest = () => Icons.all().then(list => {
+      const shown = [page.icon, ...Icons.search(list, name.value, 6)]
+        .filter((icon, i, all) => icon && all.findIndex(x => x && x.c === icon.c) === i).slice(0, 5);
+      choices.replaceChildren(
+        ...shown.map((icon, i) => h('button', {
+          type: 'button', class: 'icon-choice', 'aria-label': icon.n || 'your picture',
+          'aria-pressed': String(page.icon ? page.icon.c === icon.c : i === 0),
+          onclick: () => { page.icon = icon; suggest(); }
+        }, h('img', { src: Icons.src(icon), alt: '' }))),
+        h('button', { type: 'button', class: 'icon-choice more', onclick: () => push({ name: 'icons', target: page }) }, 'All pictures'));
+    }).catch(() => choices.replaceChildren(h('p', { class: 'soft small' }, 'The pictures could not be loaded. You can change it later.')));
+    name.addEventListener('input', () => { page.typed = name.value; suggest(); });
+    suggest();
+
+    const spare = GOALS.filter(g => !state.mine.includes(g.id));
     return [
       pageHead('New goal'),
       h('form', {
         class: 'pad',
-        onsubmit: e => {
+        onsubmit: async e => {
           e.preventDefault();
-          if (!name.value.trim()) { name.focus(); return; }
-          const id = `c_${Store.uid()}`;
-          state.custom.push({
-            id, name: name.value.trim(), dream: dream.value.trim(), art: page.art, spot: page.spot ?? -1, sea: page.sea,
-            steps: steps.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 30)
-          });
+          const typed = name.value.trim();
+          if (!typed || page.busy) { name.focus(); return; }
+          page.busy = true;
+          const ready = templateNamed(typed);
+          let id;
+          if (ready) {
+            id = ready.id;
+            if (!state.mine.includes(id)) state.mine.push(id);
+          } else id = await makeGoal({ name: typed, icon: page.icon, sea: page.sea, spot: page.spot });
           save();
           replace({ name: 'goal', id });
         }
       },
-        h('label', {}, 'What do you want to be great at?', name),
-        h('label', {}, 'What does great look like?', dream),
+        h('label', {}, 'What do you want to do or learn?', name),
+        h('p', { class: 'label' }, 'Its picture'),
+        choices,
         h('p', { class: 'label' }, 'Which sea does it belong to?'),
         h('div', { class: 'sea-pick' }, Object.entries(SeaMap.SEAS).map(([id, s]) => h('button', {
           type: 'button', 'aria-pressed': String(page.sea === id),
           onclick: () => { page.sea = id; page.spot = -1; render(); }
         }, h('b', {}, s.kind), h('span', {}, s.sea)))),
-        h('p', { class: 'label' }, 'Pick a picture'),
-        h('div', { class: 'art-choices' }, ARTS.map(art => h('button', {
-          type: 'button', 'aria-pressed': String(page.art === art), 'aria-label': art,
-          onclick: () => { page.art = art; render(); }
-        }, artImage(art, '')))),
-        h('label', {}, 'Steps on the way (optional)', steps),
-        h('button', { type: 'submit', class: 'cta' }, 'Add my goal'))
+        h('button', { type: 'submit', class: 'cta' }, 'Add my goal')),
+      spare.length > 0 && h('div', { class: 'pad' },
+        h('h2', {}, 'Or a ready-made one'),
+        h('div', { class: 'tiles' }, spare.map(g => h('button', {
+          type: 'button', class: 'tile',
+          onclick: () => { state.mine.push(g.id); save(); replace({ name: 'goal', id: g.id }); }
+        }, namedIcon(KIT[g.id].icon, 'tile-icon'), h('span', {}, g.name)))))
+    ];
+  }
+
+  function iconsPage(page) {
+    page.group = page.group || Icons.GROUPS[0][0];
+    page.query = page.query || '';
+    const search = h('input', { type: 'search', placeholder: 'Search: bread, wave, violin…', 'aria-label': 'Search pictures', autocapitalize: 'off' });
+    search.value = page.query;
+    const grid = h('div', { class: 'icon-grid' });
+    const choose = icon => {
+      if (page.goalId) {
+        state.custom.find(c => c.id === page.goalId).icon = Icons.keep(icon);
+        save();
+      } else page.target.icon = icon;
+      pop();
+    };
+    let asked = 0;
+    const show = () => {
+      const turn = ++asked;
+      const wanted = page.query.trim() ? Icons.all().then(list => Icons.search(list, page.query, 90)) : Icons.load(page.group);
+      wanted.then(list => {
+        if (turn !== asked) return;
+        grid.replaceChildren(...(list.length
+          ? list.map(icon => h('button', { type: 'button', class: 'icon-choice', 'aria-label': icon.n, onclick: () => choose(icon) },
+            h('img', { src: Icons.src(icon), alt: '', loading: 'lazy' })))
+          : [h('p', { class: 'soft' }, 'No picture by that name. Try another word.')]));
+      }).catch(() => grid.replaceChildren(h('p', { class: 'soft' }, 'The pictures could not be loaded. Connect to the internet once.')));
+    };
+    const groups = h('div', { class: 'groups' }, Icons.GROUPS.map(([id, label]) => h('button', {
+      type: 'button', 'aria-pressed': String(!page.query && page.group === id),
+      onclick: () => { page.group = id; page.query = ''; render(); }
+    }, label)));
+    search.addEventListener('input', () => {
+      page.query = search.value;
+      [...groups.children].forEach((b, i) => b.setAttribute('aria-pressed', String(!page.query && page.group === Icons.GROUPS[i][0])));
+      show();
+    });
+    show();
+    return [
+      pageHead('Pick a picture'),
+      h('div', { class: 'pad' },
+        search,
+        groups,
+        grid)
     ];
   }
 
@@ -1055,7 +1392,7 @@
           h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list')),
         count > 0 && h('button', { class: 'ghost wide', onclick: () => push({ name: 'passages' }) }, `All my passages (${count})`),
 
-        h('details', { class: 'card' }, h('summary', {}, 'Reading quests'),
+        h('details', { class: 'card' }, h('summary', {}, 'Ideas, if you want them'),
           goal.lessons.map((l, i) => pathRow(goal, l, state.done[l.id] ? '✓' : i + 1,
             state.done[l.id] ? 'done' : next && next.id === l.id ? 'next' : '')),
           goal.practice.map(p => pathRow(goal, p, '↻', ''))),
@@ -1418,7 +1755,7 @@
       return h('article', { class: 'entry' },
         memory && memory.thumb ? thumb(memory)
           : s && findBook(s.bookId) ? cover(findBook(s.bookId), 'mini')
-          : artImage(goal ? goal.art : 'summit', 'entry-art'),
+          : goalPicture(goal, 'entry-art'),
         h('div', { class: 'goal-info' },
           h('span', { class: 'soft small' }, `${when(entry.date)}${goal ? ` · ${goal.name}` : ''}`),
           h('span', {}, s ? s.story || s.title : memory.caption || `You added a ${memory.type} to your journey.`),
@@ -1483,7 +1820,7 @@
                 render();
               }
             }, 'Delete')))
-          : h('p', { class: 'soft' }, 'Pick the Curious mood and your first story will appear.'))
+          : h('p', { class: 'soft' }, 'Open Curiosity and ask for a fact.'))
     ];
   }
 
@@ -1574,7 +1911,7 @@
           h('p', { class: 'poster-name' }, p.name),
           h('p', { class: 'bounty' }, `${money(state.bounty)} doubloons`),
           h('p', { class: 'dream' }, `“${p.dream}”`),
-          h('p', { class: 'soft small' }, `${quests} ${quests === 1 ? 'quest' : 'quests'} completed`)),
+          h('p', { class: 'soft small' }, `${quests} ${quests === 1 ? 'adventure' : 'adventures'} so far`)),
         h('div', { class: 'row' },
           h('button', { class: 'ghost', onclick: setPhoto }, p.photo ? 'Change photo' : 'Add photo'),
           h('button', { class: 'ghost', onclick: () => push({ name: 'edit' }) }, 'Edit details')),
@@ -1593,25 +1930,20 @@
   function editPage() {
     const p = state.profile;
     const field = (value, max) => { const el = h('input', { type: 'text', maxlength: max }); el.value = value; return el; };
-    const name = field(p.name, 40), dream = field(p.dream, 160), book = field(p.book, 80), song = field(p.song, 80);
+    const name = field(p.name, 40), dream = field(p.dream, 160);
     return [
       pageHead('Your details'),
       h('form', {
         class: 'pad',
         onsubmit: e => {
           e.preventDefault();
-          Object.assign(p, {
-            name: name.value.trim() || p.name, dream: dream.value.trim() || Store.DEFAULT_DREAM,
-            book: book.value.trim(), song: song.value.trim()
-          });
+          Object.assign(p, { name: name.value.trim() || p.name, dream: dream.value.trim() || Store.DEFAULT_DREAM });
           save();
           pop();
         }
       },
         h('label', {}, 'Captain name', name),
         h('label', {}, 'Your great dream', dream),
-        h('label', {}, 'What you are reading', book),
-        h('label', {}, 'The song you dream of playing', song),
         h('button', { type: 'submit', class: 'cta' }, 'Save'))
     ];
   }
@@ -1623,14 +1955,15 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, passages: passagesPage
+    read: readPage, passages: passagesPage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {
     clearInterval(ticker);
-    const page = state.profile ? nav.stack.at(-1) : null;
-    const route = !state.profile ? 'welcome'
-      : page ? `${page.name}/${page.id || page.sessionId || ''}/${page.name === 'play' && state.active ? state.active.move : ''}/${nav.stack.length}` : nav.tab;
+    const choosing = Boolean(state.profile) && !state.mine; // goals come before anything else
+    const page = state.profile && !choosing ? nav.stack.at(-1) : null;
+    const route = !state.profile ? 'welcome' : choosing ? 'choose'
+      : page ? `${page.name}/${page.id || page.sessionId || page.goalId || ''}/${page.name === 'play' && state.active ? state.active.move : ''}/${nav.stack.length}` : nav.tab;
     const moved = route !== lastRoute;
     if (moved && (!page || page.name !== 'memory')) {
       pageUrls.forEach(u => URL.revokeObjectURL(u));
@@ -1645,12 +1978,12 @@
     if (!cozy) Cozy.stop();
     if (!page || page.name !== 'read') letSleep();
 
-    const content = !state.profile ? onboarding() : page ? PAGES[page.name](page) : TABS[nav.tab]();
-    view.className = !state.profile ? 'welcome' : page ? `page page-${page.name}` : `tab tab-${nav.tab}`;
+    const content = !state.profile ? onboarding() : choosing ? choosePage() : page ? PAGES[page.name](page) : TABS[nav.tab]();
+    view.className = !state.profile ? 'welcome' : choosing ? 'choosing' : page ? `page page-${page.name}` : `tab tab-${nav.tab}`;
     view.replaceChildren(...[content].flat(Infinity).filter(Boolean));
     afterRender.splice(0).forEach(run => run());
 
-    tabs.hidden = !state.profile || nav.stack.length > 0;
+    tabs.hidden = !state.profile || choosing || nav.stack.length > 0;
     tabs.querySelectorAll('button').forEach(b => {
       if (b.dataset.tab === nav.tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');

@@ -1,6 +1,7 @@
 # Set Sail
 
-Pick a mood, follow one adventure step by step, and watch yourself grow.
+Choose your own goals, put what you want to learn on each one's board, film your tries,
+and watch yourself grow.
 
 **Open it:** https://inessousa11.github.io/set-sail/
 
@@ -8,19 +9,23 @@ Pick a mood, follow one adventure step by step, and watch yourself grow.
 Open the address in **Safari**, tap **Share**, then **Add to Home Screen**.
 
 ## Your data
-Your journal, goals, books, videos and photos stay on your phone and are not uploaded.
+Your goals, boards, journal, books, videos and photos stay on your phone and are not uploaded.
 To find a book cover, its title and author are looked up on openlibrary.org.
-The backup (in **You**) holds the journal, goals and books, not the videos, so keep the originals in Photos.
+A video link you save is only opened when you tap it.
+The backup (in **You**) holds your goals, boards, journal and books, not the videos, so keep
+the originals in Photos.
 
 ## The files
-- `content.js`: goals, lessons and facts. Edit this to change what the app teaches.
+- `content.js`: the ready-made goals, their optional ideas and the facts.
   Keep each `id` as it is: progress is remembered by it.
 - `app.js`: the screens. `store.js`: saving. `film.js`: your memory films.
 - `map.js`: the sea map. `covers.js`: book covers from Open Library.
+- `icons.js` and `icons/`: a picture for any goal, from open emoji sets (see `icons/NOTICE.txt`).
 - `art/`: the drawings.
 
 Changes pushed to the `main` branch go live within a few minutes.
 Keep the same address, or the app would start empty.
 
 ## Try it on the computer
-Double-click `index.html`.
+Run `python -m http.server` in this folder and open http://localhost:8000.
+(Opening `index.html` directly also works, except that the pictures for goals cannot load.)

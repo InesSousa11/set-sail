@@ -321,21 +321,19 @@ const SeaMap = (() => {
       ${[land.main.d, ...isles(land)].map(path => shore(path)).join('')}
       <path d="${land.inner}" fill="#9dcb8a"/>
       ${at(-70, 8, PALM, 1.5)}${at(66, 14, PALM, 1.3)}
-      <g class="mark">${at(0, 0, MARKS[d.art] || MARKS.summit, 2.3)}</g>
+      <g class="mark">${d.picture ? `<image href="${esc(d.picture)}" x="-60" y="-102" width="120" height="120"/>` : at(0, 0, MARKS[d.art] || MARKS.summit, 2.3)}</g>
       ${tag(land.main.bottom + 6, `${words(esc(d.name), 44, INK, { dy: 40 })}<g class="sub">${words(esc(d.sub), 25, SEAS[d.sea].colour, { dy: 72, face: 'Poppins,sans-serif' })}</g>`)}
     </g>`;
   }
 
   // Real land, still pale and half under cloud.
-  function hidden(slot, main) {
-    const p = UNKNOWN[slot];
+  function hidden(p, slot, main) {
     const land = landAt(p);
     return `<g class="mystery" data-mystery="${slot}"${main ? ' tabindex="0" role="button" aria-label="An island you have not discovered yet"' : ' aria-hidden="true"'} transform="translate(${p.x} ${p.y})">
       ${[land.main.d, ...isles(land)].map(path => shore(path, '#b7a88f', '#e8e2ce')).join('')}
       <path d="${land.inner}" fill="#aebfac"/>
       ${mountain(-6, 16, 1.5, '#b9aea4', '#9e948d')}${tree(52, 20, 1.1, '#839b8a', '#a1b5a5')}${tree(-58, 28, 0.9, '#839b8a', '#a1b5a5')}
       ${at(22, -6, CLOUD)}
-      ${tag(land.main.bottom + 6, words('? ? ?', 40, '#53666d', { dy: 36 }))}
     </g>`;
   }
 
@@ -356,7 +354,7 @@ const SeaMap = (() => {
       ${band(930, 120, '#a5dade')}${band(1050, 300, '#68b6c9')}${band(1350, 120, '#a5dade')}
       ${rule(930)}${rule(1050)}${rule(1350)}${rule(1470)}
       ${copies.map(x => `<use data-copy="${x}"${unseen(x)} href="#geography" x="${x}"/>`).join('')}
-      ${copies.map(x => `<g data-copy="${x}"${x ? unseen(x) : ' class="world-mid"'} transform="translate(${x} 0)">${world.hidden.map(s => hidden(s, !x)).join('')}${home(!x)}${world.islands.map(d => island(d, !x)).join('')}</g>`).join('')}
+      ${copies.map(x => `<g data-copy="${x}"${x ? unseen(x) : ' class="world-mid"'} transform="translate(${x} 0)">${world.hidden.map((p, i) => hidden(p, i, !x)).join('')}${home(!x)}${world.islands.map(d => island(d, !x)).join('')}</g>`).join('')}
     </svg>`;
   }
 
@@ -442,9 +440,9 @@ const SeaMap = (() => {
     return node;
   }
 
-  /* world: { islands: [{ id, name, about, sub, art, stage, sea, x, y }], hidden: [slot], shipAt, bottle, away }
+  /* world: { islands: [{ id, name, about, sub, art, picture, sea, x, y }], hidden: [{ x, y, sea, spot }], shipAt, bottle, away }
      view:  an object kept by the app, so the map reopens where you left it
-     open:  { island(id), mystery(slot), away(), add() } */
+     open:  { island(id), mystery(land), away(), add() } */
   function mount(holder, world, view, open) {
     holder.insertAdjacentHTML('afterbegin', base(world) + life()); // names are escaped inside
     const layers = [...holder.querySelectorAll('svg.sea-map')];
@@ -572,10 +570,11 @@ const SeaMap = (() => {
       sail(beside(d));
       return card(d.name, [[`${s.sea} · ${s.kind}`, s.colour], [d.sub]], ['Explore', () => open.island(d.id)]);
     }
-    function showHidden(slot) {
-      const s = SEAS[UNKNOWN[slot].sea];
-      sail(beside(UNKNOWN[slot]));
-      return card('Uncharted island', [[`${s.sea} · ${s.kind}`, s.colour], ['You have not discovered this one yet. No rush.']], ['I know what this is', () => open.mystery(slot)]);
+    function showHidden(index) {
+      const land = world.hidden[index];
+      const s = SEAS[land.sea];
+      sail(beside(land));
+      return card('Uncharted island', [[`${s.sea} · ${s.kind}`, s.colour], ['You have not discovered this one yet. No rush.']], ['I know what this is', () => open.mystery(land)]);
     }
     function showFact(id) {
       if (id === 'bottle') return card('A bottle washes up', [[world.bottle || 'The paper inside says: “Go gently. The sea is not going anywhere.”']]);

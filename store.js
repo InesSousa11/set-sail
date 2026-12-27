@@ -11,7 +11,7 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, custom: [], dreams: {}, paused: {}, done: {}, skipped: {},
+    v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null,
     sessions: [], facts: [], books: [], passages: [], reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
@@ -51,6 +51,9 @@ const Store = (() => {
       .map(c => ({
         id: c.id, name: text(c.name, 40), dream: text(c.dream, 160),
         art: ARTS.includes(c.art) ? c.art : 'summit',
+        // a picture: only ever drawn as an image, so nothing in it can run
+        icon: isObj(c.icon) && text(c.icon.b, 1) && c.icon.b.length < 60000 && Number(c.icon.s) > 0
+          ? { c: text(c.icon.c, 16), b: c.icon.b, s: Number(c.icon.s) } : null,
         spot: Number.isInteger(c.spot) ? c.spot : -1,
         sea: ['mind', 'creativity', 'hands', 'movement', 'line'].includes(c.sea) ? c.sea : 'line',
         steps: (Array.isArray(c.steps) ? c.steps : []).map(s => text(s, 80)).filter(Boolean).slice(0, 30)
@@ -59,10 +62,30 @@ const Store = (() => {
     data.paused = pick(raw.paused, Boolean);
     data.done = pick(raw.done, v => (Number(v) > 0 ? Number(v) : 0));
     data.skipped = pick(raw.skipped, Boolean);
+    // Which ready-made goals are yours. Null until you have been asked.
+    data.mine = Array.isArray(raw.mine) ? raw.mine.filter(id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(KIT, id)) : null;
+    data.items = list(raw.items).filter(i => text(i.name, 80) && safeKey(text(i.goalId, 40))).map(i => ({
+      id: safeKey(text(i.id, 60)) ? text(i.id, 60) : uid(), goalId: text(i.goalId, 40), name: text(i.name, 80),
+      from: text(i.from, 500), note: text(i.note), status: ['someday', 'doing', 'done'].includes(i.status) ? i.status : 'doing',
+      added: Number(i.added) || Date.now(), done: Number(i.done) || 0
+    }));
+    // Steps you wrote for your own goals are now things on their boards.
+    data.custom.forEach(c => {
+      c.steps.forEach((name, n) => {
+        const id = `${c.id}-s${n}`;
+        if (!data.items.some(i => i.id === id)) {
+          data.items.push({ id, goalId: c.id, name, from: '', note: '', status: data.done[id] ? 'done' : 'someday', added: Date.now(), done: 0 });
+        }
+      });
+      c.steps = [];
+    });
+    if (isObj(raw.practice) && text(raw.practice.goalId, 40)) {
+      data.practice = { goalId: text(raw.practice.goalId, 40), itemId: text(raw.practice.itemId, 60), start: Number(raw.practice.start) || Date.now() };
+    }
     data.sessions = list(raw.sessions).map(s => ({
       id: text(s.id, 40) || uid(), date: Number(s.date) || Date.now(), goalId: text(s.goalId, 40),
       questId: text(s.questId, 60), title: text(s.title, 160), story: text(s.story, 240),
-      minutes: Math.max(0, Number(s.minutes) || 0), note: text(s.note), feeling: text(s.feeling, 20), ...(s.bookId ? { bookId: text(s.bookId, 40) } : {})
+      minutes: Math.max(0, Number(s.minutes) || 0), note: text(s.note), feeling: text(s.feeling, 20), ...(s.bookId ? { bookId: text(s.bookId, 40) } : {}), ...(s.itemId ? { itemId: text(s.itemId, 60) } : {})
     }));
     data.facts = list(raw.facts).filter(f => text(f.text)).map(f => ({
       id: text(f.id, 40) || uid(), date: Number(f.date) || Date.now(), topic: text(f.topic, 60), text: text(f.text)
