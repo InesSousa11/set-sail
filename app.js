@@ -1,117 +1,52 @@
-/* Set Sail: one quest at a time, then put the phone down.
-   Everything you write is kept in this browser's storage, on this device only. */
+/* Set Sail: pick a mood, follow one adventure, and watch yourself grow. */
 (function () {
   'use strict';
 
-  const KEY = 'setsail.v1';
-  const SWAPS_PER_DAY = 2;
-  const DEFAULT_DREAM = 'Become someone I find fascinating';
-
   const view = document.getElementById('view');
   const tabs = document.getElementById('tabs');
+  const overlay = document.getElementById('overlay');
+  const picker = document.getElementById('picker');
 
-  const QUESTS = new Map();
-  ISLANDS.forEach(island => {
-    island.steps.forEach(q => QUESTS.set(q.id, { ...q, island, isStep: true }));
-    island.repeats.forEach(q => QUESTS.set(q.id, { ...q, island, isStep: false }));
-  });
+  const MOOD_NAMES = { bored: 'Bored', tired: 'Tired', restless: 'Restless', curious: 'Curious', creative: 'Creative' };
+  const MOOD_ICONS = {
+    bored: '<circle cx="15" cy="15" r="12" fill="#f5b335"/><path d="M9.5 12h3M17.5 12h3M10 20h10" stroke="#5a3d10" stroke-width="2.2" stroke-linecap="round"/>',
+    tired: '<path d="M20 4a12 12 0 1 0 6 20A14 14 0 0 1 20 4z" fill="#6f7fc4"/><path d="M19 7h6l-6 6h6" fill="none" stroke="#f5b335" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
+    restless: '<path d="M17 2L6 17h8l-2 11l12-16h-8z" fill="#f26b4e"/>',
+    curious: '<circle cx="13" cy="13" r="8" fill="#bfe3e8" stroke="#3f8f8a" stroke-width="3"/><path d="M19 19l7 7" stroke="#3f8f8a" stroke-width="4" stroke-linecap="round"/>',
+    creative: '<path d="M15 3C8 3 3 8 3 15s5 12 11 12c4 0 2-4 3-6s10 2 10-7c0-7-6-11-12-11z" fill="#f26b4e"/><circle cx="10" cy="12" r="2.4" fill="#fff"/><circle cx="17" cy="9" r="2.4" fill="#f5b335"/><circle cx="21" cy="15" r="2.4" fill="#bfe3e8"/><circle cx="10" cy="19" r="2.4" fill="#dfedb9"/>'
+  };
+  // For each drawing: its sky and ground colours, and which part to keep when cropped.
+  const ART = {
+    beach: { sky: '#ffd9c3', floor: '#efc48a', focus: '80% 80%' }, magic: { sky: '#514c85', floor: '#3c3868', focus: '50% 80%', dark: true },
+    piano: { sky: '#ffe4d1', floor: '#e9b48c', focus: '65% 80%' }, reading: { sky: '#cbe5f7', floor: '#6d9d6e', focus: '40% 80%' },
+    walk: { sky: '#dfebdd', floor: '#f2e7d8', focus: '50% 80%' }, sewing: { sky: '#e6efd6', floor: '#d9b48c', focus: '50% 75%' },
+    curious: { sky: '#2f4a6e', floor: '#3d6656', focus: '45% 80%', dark: true }, summit: { sky: '#ffe1cd', floor: '#5e9470', focus: '50% 75%' }
+  };
+  const LEVELS = [[0, 'Deckhand'], [2, 'Sailor'], [10, 'Helmsman'], [30, 'First mate'], [100, 'Captain']];
 
-  // What is on screen right now (not saved).
-  const ui = { tab: 'quest', island: null, logView: 'stories', screen: null, lastReward: 0, factOffset: 0 };
+  const curiosity = GOALS.find(g => g.id === 'curiosity');
+  curiosity.lessons = FACTS.map(([id, title, story]) => q(`fact-${id}`, title, 5, 'curious tired bored', 'Nothing but curiosity', [
+    ['Read it', story],
+    ['Tell it back', 'Look up from the phone and tell it in your own words, as if to a friend.']
+  ], `You learned: ${title}.`, { fact: story }));
 
-  /* ---------- saved data ---------- */
-
-  function blank() {
-    return {
-      version: 1, profile: null, bounty: 0, done: {}, skipped: {}, log: [], facts: [],
-      swaps: { day: '', used: 0 }, current: null, recent: [], favourite: null,
-      choice: { time: 15, energy: 'low' }
-    };
-  }
-
-  // Accepts only the shapes the app knows, so a damaged or edited backup cannot break it.
-  function clean(raw) {
-    const data = blank();
-    if (!raw || typeof raw !== 'object') return data;
-    const text = (v, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
-    const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
-
-    if (isObj(raw.profile)) {
-      const p = raw.profile;
-      data.profile = {
-        name: text(p.name, 40) || 'Captain',
-        dream: text(p.dream, 160) || DEFAULT_DREAM,
-        book: text(p.book, 80),
-        song: text(p.song, 80),
-        photo: typeof p.photo === 'string' && p.photo.startsWith('data:image/') ? p.photo : '',
-        since: Number(p.since) || Date.now()
-      };
-    }
-    data.bounty = Math.max(0, Number(raw.bounty) || 0);
-    if (isObj(raw.done)) {
-      Object.entries(raw.done).forEach(([id, n]) => { if (QUESTS.has(id) && Number(n) > 0) data.done[id] = Number(n); });
-    }
-    if (isObj(raw.skipped)) {
-      Object.keys(raw.skipped).forEach(id => { if (QUESTS.has(id) && raw.skipped[id]) data.skipped[id] = true; });
-    }
-    if (Array.isArray(raw.log)) {
-      data.log = raw.log.filter(isObj).map(e => ({
-        id: text(e.id, 40) || uid(), date: Number(e.date) || Date.now(), islandId: text(e.islandId, 20),
-        title: text(e.title, 160), note: text(e.note), reward: Number(e.reward) || 0
-      }));
-    }
-    if (Array.isArray(raw.facts)) {
-      data.facts = raw.facts.filter(isObj).filter(f => text(f.text)).map(f => ({
-        id: text(f.id, 40) || uid(), date: Number(f.date) || Date.now(), topic: text(f.topic, 60), text: text(f.text)
-      }));
-    }
-    if (isObj(raw.swaps)) data.swaps = { day: text(raw.swaps.day, 12), used: Number(raw.swaps.used) || 0 };
-    if (isObj(raw.current) && QUESTS.has(raw.current.id)) {
-      data.current = {
-        id: raw.current.id,
-        status: raw.current.status === 'sailing' ? 'sailing' : 'offered',
-        day: text(raw.current.day, 12),
-        startedAt: Number(raw.current.startedAt) || 0
-      };
-    }
-    if (Array.isArray(raw.recent)) data.recent = raw.recent.filter(id => QUESTS.has(id)).slice(-5);
-    if (TOPICS.includes(raw.favourite)) data.favourite = raw.favourite;
-    if (isObj(raw.choice)) {
-      data.choice = {
-        time: [15, 60, 180].includes(raw.choice.time) ? raw.choice.time : 15,
-        energy: raw.choice.energy === 'high' ? 'high' : 'low'
-      };
-    }
-    return data;
-  }
-
-  function load() {
-    try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return blank(); }
-  }
-
-  function save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(state));
-      return true;
-    } catch (e) {
-      alert('This device could not save your progress. Its storage may be full or blocked (private browsing).');
-      return false;
-    }
-  }
-
-  let state = load();
+  let state = Store.load();
+  let memories = [];
+  const nav = { tab: 'today', stack: [] };
+  let lastRoute = '';
+  let ticker = 0;
+  let pageUrls = [];
 
   /* ---------- helpers ---------- */
 
-  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-
-  function today() {
-    const d = new Date();
-    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-  }
-
-  function niceDate(ms) {
-    return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  function save() {
+    try {
+      localStorage.setItem(Store.KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      alert('This phone could not save. Its storage may be full, or private browsing is on.');
+      return false;
+    }
   }
 
   function h(tag, attrs, ...children) {
@@ -122,624 +57,986 @@
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : v);
     });
-    children.flat().forEach(c => {
+    children.flat(Infinity).forEach(c => {
       if (c === null || c === undefined || c === false) return;
       el.append(c.nodeType ? c : String(c));
     });
     return el;
   }
 
-  function fromMarkup(markup) {
+  function svg(markup, box = '0 0 24 24', className = 'icon') {
     const t = document.createElement('template');
-    t.innerHTML = markup.trim();
+    t.innerHTML = `<svg class="${className}" viewBox="${box}" aria-hidden="true">${markup}</svg>`;
     return t.content.firstChild;
   }
 
-  const coin = () => fromMarkup('<svg class="coin" viewBox="0 0 20 20" aria-label="doubloons"><circle cx="10" cy="10" r="9" fill="#d9a93a" stroke="#7a5510" stroke-width="1.5"/><path d="M10 4l1.6 4.4L16 10l-4.4 1.6L10 16l-1.6-4.4L4 10l4.4-1.6z" fill="#7a5510"/></svg>');
   const money = n => n.toLocaleString('en-US');
+  const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  const duration = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+  const fill = text => String(text)
+    .replaceAll('{book}', () => (state.profile && state.profile.book) || 'your book')
+    .replaceAll('{song}', () => (state.profile && state.profile.song) || 'your dream song');
 
-  function weeklyTopic() {
-    const since = state.profile ? state.profile.since : Date.now();
-    const week = Math.max(0, Math.floor((Date.now() - since) / (7 * 24 * 3600 * 1000)));
-    return TOPICS[week % TOPICS.length];
+  function when(ms) {
+    const midnight = x => new Date(x).setHours(0, 0, 0, 0);
+    const days = Math.round((midnight(Date.now()) - midnight(ms)) / 86400000);
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days > 1 && days < 7) return new Date(ms).toLocaleDateString('en-GB', { weekday: 'long' });
+    return Film.niceDate(ms);
   }
 
-  function fill(text) {
-    const p = state.profile || {};
-    return text
-      .replaceAll('{book}', () => p.book || 'your book')
-      .replaceAll('{song}', () => p.song || 'your showstopper song')
-      .replaceAll('{topic}', () => state.favourite || weeklyTopic());
+  /* ---------- goals and quests ---------- */
+
+  function customGoal(c) {
+    const lessons = c.steps.map((step, i) => q(`${c.id}-s${i}`, step, 30, 'bored restless curious creative', 'Time and focus', [
+      ['Set it up', `Get what you need for: ${step}.`],
+      ['Do it', 'Work on it with your phone out of reach.', 25],
+      ['Look back', 'What got easier? What comes next?']
+    ], `${c.name}: ${step}.`));
+    const practice = [
+      q(`${c.id}-p15`, `A short round of ${c.name}`, 15, 'bored tired curious creative', 'Whatever you need', [
+        ['Begin small', 'Pick one tiny thing to improve.'], ['Practise', 'Phone away.', 15]
+      ], `You practised ${c.name}.`),
+      q(`${c.id}-p60`, `A deep hour of ${c.name}`, 60, 'restless curious creative', 'An hour to yourself', [
+        ['Choose', 'Pick something slightly too hard.'], ['Stay with it', 'Phone away.', 50], ['Note', 'What did you learn?']
+      ], `You gave ${c.name} a deep hour.`)
+    ];
+    return { id: c.id, name: c.name, art: c.art, dream: c.dream || 'Become really good at this', custom: true, lessons, practice };
   }
 
-  const rewardFor = q => q.reward || (q.treasure ? REWARDS.treasure : REWARDS[q.time]);
-  const timeLabel = t => ({ 15: '15 min or so', 60: 'About an hour', 180: 'An afternoon' })[t];
-  const isDone = q => Boolean(state.done[q.id]);
-  const nextStep = island => island.steps.find(q => !isDone(q));
-  const stepsDone = island => island.steps.filter(isDone).length;
-  const blockedBy = q => (q.need ? q.need(state) : null);
+  const allGoals = () => GOALS.map(g => ({ ...g, dream: state.dreams[g.id] || g.dream }))
+    .concat(state.custom.map(customGoal));
+  const findGoal = id => allGoals().find(g => g.id === id);
 
-  /* ---------- choosing a quest ---------- */
-
-  function weighted(items, weight) {
-    const weights = items.map(weight);
-    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < items.length; i++) {
-      r -= weights[i];
-      if (r <= 0) return items[i];
+  function findQuest(id) {
+    for (const goal of allGoals()) {
+      const quest = goal.lessons.concat(goal.practice).find(x => x.id === id);
+      if (quest) return { ...quest, goal };
     }
-    return items[items.length - 1];
+    return null;
   }
 
-  function candidates(time, energy, exclude) {
-    return ISLANDS.map(island => {
-      const step = nextStep(island);
-      const list = (step && !blockedBy(step) ? [step] : []).concat(island.repeats)
-        .filter(q => q.time <= time && (energy === 'high' || q.energy === 'low') && !exclude.includes(q.id))
-        .map(q => QUESTS.get(q.id));
-      return { island, list };
-    }).filter(c => c.list.length);
+  const nextLesson = goal => goal.lessons.find(l => !state.done[l.id]);
+  const lessonsDone = goal => goal.lessons.filter(l => state.done[l.id]).length;
+  const goalSessions = id => state.sessions.filter(s => s.goalId === id);
+  const minutesOf = list => list.reduce((sum, s) => sum + s.minutes, 0);
+  const goalMemories = id => memories.filter(m => m.goalId === id);
+
+  function level(minutes) {
+    const hours = minutes / 60;
+    let i = 0;
+    while (i + 1 < LEVELS.length && hours >= LEVELS[i + 1][0]) i++;
+    const next = LEVELS[i + 1];
+    return {
+      name: LEVELS[i][1],
+      next: next && next[1],
+      left: next ? Math.ceil(next[0] * 60 - minutes) : 0,
+      share: next ? (hours - LEVELS[i][0]) / (next[0] - LEVELS[i][0]) : 1
+    };
   }
 
-  // First pick an island (ones not visited lately are likelier), then a quest on it.
-  function pickQuest(time, energy, avoid) {
-    let pool = candidates(time, energy, state.recent.concat(avoid || []));
-    if (!pool.length) pool = candidates(time, energy, avoid || []);
-    if (!pool.length) return null;
-    const lately = state.log.slice(0, 3).map(e => e.islandId);
-    const chosen = weighted(pool, c => (lately.includes(c.island.id) ? 1 : 3));
-    return weighted(chosen.list, q => (q.isStep ? 3 : 1) * (q.time === time ? 3 : 1));
+  /* ---------- three suggestions for a mood ---------- */
+
+  // The same day and mood give the same three, so there is nothing to keep refreshing.
+  function chance(text) {
+    let n = 2166136261;
+    for (let i = 0; i < text.length; i++) n = Math.imul(n ^ text.charCodeAt(i), 16777619);
+    n = Math.imul(n ^ (n >>> 13), 0x5bd1e995);
+    return (((n ^ (n >>> 15)) >>> 0) + 1) / 4294967297;
   }
 
-  function offer(q) {
-    state.current = { id: q.id, status: 'offered', day: today(), startedAt: 0 };
-    state.recent = state.recent.concat(q.id).slice(-5);
+  function needsCheckIn(goal) {
+    if (!goalSessions(goal.id).length) return false;
+    const last = goalMemories(goal.id).at(-1);
+    return !last || Date.now() - last.date > 14 * 86400000;
   }
 
-  function swapsLeft() {
-    return SWAPS_PER_DAY - (state.swaps.day === today() ? state.swaps.used : 0);
-  }
-
-  function swap() {
-    if (swapsLeft() <= 0) return;
-    const q = pickQuest(state.choice.time, state.choice.energy, [state.current.id]);
-    if (!q) { alert('No other quest fits that time and energy today.'); return; }
-    state.swaps = { day: today(), used: SWAPS_PER_DAY - swapsLeft() + 1 };
-    offer(q);
-    save();
-    render();
-  }
-
-  function setSail(id) {
-    state.current = { id, status: 'sailing', day: today(), startedAt: Date.now() };
-    ui.tab = 'quest';
-    ui.screen = null;
-    save();
-    render();
-  }
-
-  function completeQuest(note, subject) {
-    if (!state.current) return;
-    const q = QUESTS.get(state.current.id);
-    const title = fill(q.title);
-    const topic = state.favourite || weeklyTopic();
-    if (q.kind === 'choose' && subject) state.favourite = subject;
-    if (q.kind === 'fact' && note) state.facts.unshift({ id: uid(), date: Date.now(), topic, text: note });
-    const reward = rewardFor(q);
-    state.done[q.id] = (state.done[q.id] || 0) + 1;
-    delete state.skipped[q.id];
-    state.bounty += reward;
-    state.log.unshift({
-      id: uid(), date: Date.now(), islandId: q.island.id, reward,
-      title: q.kind === 'choose' && subject ? `Chose a subject: ${subject}` : title,
-      note
+  function suggestions(mood) {
+    const day = dayKey(Date.now());
+    const doneToday = new Set(state.sessions.filter(s => dayKey(s.date) === day).map(s => s.questId));
+    const pool = [];
+    allGoals().filter(g => !state.paused[g.id]).forEach(goal => {
+      const next = nextLesson(goal);
+      if (next) pool.push({ quest: next, goal, weight: 3 });
+      const ready = quest => !quest.after ||
+        (quest.after === 'any' ? goal.lessons.some(l => state.done[l.id]) : Boolean(state.done[quest.after]));
+      goal.practice.filter(ready).forEach(quest => {
+        const weight = quest.id.endsWith('checkin') && needsCheckIn(goal) ? 6 : 1;
+        pool.push({ quest, goal, weight });
+      });
     });
-    state.current = null;
-    ui.lastReward = reward;
-    ui.screen = 'farewell';
-    save();
-    render();
+    const ranked = pool.filter(c => !doneToday.has(c.quest.id))
+      .map(c => ({ ...c, rank: Math.pow(chance(`${day}|${mood}|${c.quest.id}`), 1 / c.weight) }))
+      .sort((a, b) => b.rank - a.rank);
+    const chosen = [];
+    const take = test => ranked.forEach(c => {
+      if (chosen.length < 3 && !chosen.includes(c) && test(c)) chosen.push(c);
+    });
+    const fits = c => c.quest.moods.includes(mood);
+    const newGoal = c => !chosen.some(x => x.goal.id === c.goal.id);
+    take(c => fits(c) && newGoal(c));
+    take(fits);
+    take(newGoal);
+    return chosen;
   }
 
-  /* ---------- screens ---------- */
+  /* ---------- moving around ---------- */
+
+  function push(page) { nav.stack.push(page); render(); }
+  function pop() { nav.stack.pop(); render(); }
+  function replace(page) { nav.stack[nav.stack.length - 1] = page; render(); }
+  function goTab(tab) { nav.tab = tab; nav.stack = []; render(); }
+
+  const backButton = (label = 'Back') => h('button', { class: 'round back', 'aria-label': label, onclick: pop },
+    svg('<path d="M15 4l-8 8l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'));
+
+  const pageHead = title => h('div', { class: 'page-head' }, backButton(), h('h1', {}, title));
+
+  const artImage = (art, className, alt = '') => h('img', { class: className, src: `art/${art}.svg`, alt });
+
+  function avatar() {
+    if (state.profile.photo) return h('img', { src: state.profile.photo, alt: '' });
+    return svg('<path d="M10 52c2-14 9-19 16-19s14 5 16 19z" fill="#f26b4e"/><circle cx="26" cy="24" r="12" fill="#f2b48f"/><path d="M14 27c-4-12 3-19 13-18c8 0 13 5 12 11c-6 1-11-1-13-4c-2 5-4 6-7 7c0 4 0 6 2 9c-3 0-6-2-7-5z" fill="#3b2b39"/><circle cx="31" cy="25" r="1.4" fill="#3b2b39"/>', '0 0 52 52', 'face');
+  }
+
+  const playIcon = () => svg('<path d="M8 5l11 7l-11 7z" fill="currentColor"/>');
+
+  function thumb(memory) {
+    return h('button', {
+      class: 'thumb',
+      'aria-label': `${memory.type === 'video' ? 'Video' : 'Photo'} from ${Film.niceDate(memory.date)}`,
+      onclick: () => viewMemory(memory)
+    },
+      memory.thumb ? h('img', { src: memory.thumb, alt: '' }) : null,
+      memory.type === 'video' && h('span', { class: 'thumb-play' }, playIcon()));
+  }
+
+  const bar = share => h('div', { class: 'progress' }, h('span', { style: `width:${Math.round(Math.min(1, share) * 100)}%` }));
+
+  /* ---------- welcome ---------- */
 
   function onboarding() {
     const name = h('input', { type: 'text', maxlength: 40, autocomplete: 'nickname', required: true });
     const dream = h('input', { type: 'text', maxlength: 160 });
-    dream.value = DEFAULT_DREAM;
+    dream.value = Store.DEFAULT_DREAM;
     const book = h('input', { type: 'text', maxlength: 80 });
     const song = h('input', { type: 'text', maxlength: 80 });
-    const form = h('form', {
-      onsubmit: e => {
-        e.preventDefault();
-        if (!name.value.trim()) { name.focus(); return; }
-        state.profile = {
-          name: name.value.trim(), dream: dream.value.trim() || DEFAULT_DREAM,
-          book: book.value.trim(), song: song.value.trim(), photo: '', since: Date.now()
-        };
-        save();
-        ui.screen = 'welcome';
-        render();
-      }
-    },
-      h('label', {}, 'What should your crew call you?', name),
-      h('label', {}, 'Your great dream', dream),
-      h('label', {}, 'What are you reading?', h('span', { class: 'small' }, 'A book or series. You can skip this.'), book),
-      h('label', {}, 'A song you dream of playing', h('span', { class: 'small' }, 'You can skip this and decide later.'), song),
-      h('button', { type: 'submit', class: 'primary wide' }, 'Raise the sails')
-    );
-    return [h('h1', {}, 'Set Sail'), h('p', { class: 'soft' }, 'Life is an adventure. Let’s start yours.'), form];
-  }
-
-  function welcome() {
     return [
-      h('h1', {}, `Welcome aboard, ${state.profile.name}`),
-      h('div', { class: 'card' },
-        h('p', {}, 'On a boring day, ask for a quest. Then put the phone down and go do it.'),
-        h('p', {}, 'Already partway somewhere, like the piano? Open the Map and mark the steps you have done.')),
-      h('button', { class: 'primary wide', onclick: () => { ui.screen = null; render(); } }, 'Ask for my first quest'),
-      h('button', { class: 'wide', onclick: () => go('map') }, 'Look at the map')
-    ];
-  }
-
-  function choiceRow(label, key, options) {
-    return [
-      h('h3', {}, label),
-      h('div', { class: 'choices', role: 'group', 'aria-label': label }, options.map(([value, name]) =>
-        h('button', {
-          'aria-pressed': String(state.choice[key] === value),
-          onclick: () => { state.choice[key] = value; save(); render(); }
-        }, name)))
-    ];
-  }
-
-  function askScreen() {
-    return [
-      h('h1', {}, `Ahoy, ${state.profile.name}`),
-      h('p', { class: 'soft' }, state.profile.dream),
-      h('div', { class: 'card' },
-        choiceRow('How much time do you have?', 'time', [[15, '15 min'], [60, '1 hour'], [180, 'Afternoon']]),
-        choiceRow('How is your energy?', 'energy', [['low', 'Calm'], ['high', 'Lively']]),
-        h('button', {
-          class: 'primary wide',
-          onclick: () => {
-            const q = pickQuest(state.choice.time, state.choice.energy);
-            if (!q) { alert('No quest fits that right now. Try more time or more energy.'); return; }
-            offer(q);
-            save();
-            render();
-          }
-        }, 'Give me a quest'))
-    ];
-  }
-
-  const howList = q => h('ol', { class: 'how' }, q.how.map(line => h('li', {}, fill(line))));
-
-  function offeredScreen() {
-    const q = QUESTS.get(state.current.id);
-    const left = swapsLeft();
-    return [
-      h('h1', {}, 'Your quest'),
-      h('article', { class: 'card' },
-        h('p', { class: 'tag' }, q.island.name),
-        h('h2', {}, fill(q.title)),
-        h('p', { class: 'soft small' }, `${timeLabel(q.time)} · `, h('span', { class: 'reward' }, coin(), money(rewardFor(q)))),
-        howList(q),
-        h('button', { class: 'primary wide', onclick: () => setSail(q.id) }, 'Set sail'),
-        h('button', { class: 'wide', disabled: left <= 0, onclick: swap },
-          left > 0 ? `Swap quest (${left} left today)` : 'No swaps left today')),
-      left <= 0 && h('p', { class: 'center soft small' }, 'Can’t do this one today? Pick from the Map, or just rest.')
-    ];
-  }
-
-  function sailingScreen() {
-    const q = QUESTS.get(state.current.id);
-    const moon = fromMarkup('<svg class="moon" viewBox="0 0 140 110" aria-hidden="true"><circle cx="96" cy="30" r="18" fill="#f0e2ae"/><circle cx="104" cy="24" r="16" fill="#0e1b27"/><path d="M62 72V24l30 42H62zM58 72V38L38 68z" fill="#e9dfc4"/><path d="M30 76h78l-12 14H44z" fill="#a9763f"/><path d="M8 98q12-9 24 0t24 0 24 0 24 0 24 0" fill="none" stroke="#4d87a8" stroke-width="3" stroke-linecap="round"/></svg>');
-    const started = new Date(state.current.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    return [
-      moon,
-      h('div', { class: 'center' },
-        h('h1', {}, 'Put the phone down'),
-        h('p', { class: 'soft' }, 'Your adventure is out there, not in here.')),
-      h('div', { class: 'card' },
-        h('p', { class: 'tag' }, q.island.name),
-        h('h2', {}, fill(q.title)),
-        h('details', {}, h('summary', {}, 'How to do it'), howList(q)),
-        h('p', { class: 'soft small' }, `Set sail at ${started}`)),
-      h('button', { class: 'primary wide', onclick: () => { ui.screen = 'report'; render(); } }, 'I’m back, I did it'),
-      h('p', { class: 'center' }, h('button', {
-        class: 'link',
-        onclick: () => { state.current.status = 'offered'; state.current.day = today(); save(); render(); }
-      }, 'Turn back'))
-    ];
-  }
-
-  function reportScreen() {
-    const q = QUESTS.get(state.current.id);
-    const isFact = q.kind === 'fact';
-    const note = h('textarea', { maxlength: 2000 });
-    const subject = q.kind === 'choose'
-      ? h('select', { required: true },
-        h('option', { value: '' }, 'Pick one…'),
-        TOPICS.map(t => h('option', { value: t }, t)))
-      : null;
-    return [
-      h('h1', {}, 'Welcome back!'),
-      h('p', { class: 'soft' }, fill(q.title)),
+      artImage('summit', 'welcome-art'),
       h('form', {
+        class: 'sheet',
         onsubmit: e => {
           e.preventDefault();
-          if (isFact && !note.value.trim()) { note.focus(); return; }
-          completeQuest(note.value.trim(), subject && subject.value);
-        }
-      },
-        subject && h('label', {}, 'My subject is', subject),
-        h('label', {}, isFact ? 'The fact you found' : 'One line for your log',
-          h('span', { class: 'small' }, isFact ? 'It goes into your treasure chest.' : 'Optional. What will you want to remember?'),
-          note),
-        h('button', { type: 'submit', class: 'primary wide' }, 'Write it in the log')),
-      h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => { ui.screen = null; render(); } }, 'Not finished yet'))
-    ];
-  }
-
-  function farewellScreen() {
-    return [
-      h('div', { class: 'card center' },
-        h('h1', {}, 'Logged!'),
-        h('p', { class: 'reward' }, '+ ', coin(), money(ui.lastReward)),
-        h('p', {}, 'That’s a real thing you did today.'),
-        h('p', { class: 'soft' }, 'You can close the app now. Go enjoy your day.')),
-      h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => { ui.screen = null; render(); } }, 'Back to deck'))
-    ];
-  }
-
-  /* ---------- map ---------- */
-
-  const SPOTS = { piano: [92, 84], story: [262, 140], magic: [98, 232], workshop: [260, 306], sea: [96, 398], unknown: [258, 458] };
-
-  const GLYPHS = {
-    piano: '<rect x="-17" y="-11" width="34" height="22" rx="2" fill="#fffaf0" stroke="#2b2418" stroke-width="2"/><path d="M-8.5-11v22M0-11v22M8.5-11v22" stroke="#2b2418"/><path d="M-11-11h5v13h-5zM-2.5-11h5v13h-5zM6-11h5v13h-5z" fill="#2b2418"/>',
-    story: '<path d="M0-9C-6-14-13-13-18-11v20c5-2 12-3 18 2 6-5 13-4 18-2v-20c-5-2-12-3-18 2z" fill="#fffaf0" stroke="#2b2418" stroke-width="2" stroke-linejoin="round"/><path d="M0-9v20" stroke="#2b2418" stroke-width="2"/>',
-    magic: '<rect x="-12" y="-16" width="24" height="32" rx="3" fill="#fffaf0" stroke="#2b2418" stroke-width="2"/><path d="M0-9l7 9-7 9-7-9z" fill="#a33a27"/>',
-    workshop: '<rect x="-12" y="-16" width="24" height="6" rx="2" fill="#a9763f" stroke="#2b2418" stroke-width="1.5"/><rect x="-12" y="10" width="24" height="6" rx="2" fill="#a9763f" stroke="#2b2418" stroke-width="1.5"/><rect x="-8" y="-10" width="16" height="20" fill="#a33a27"/><path d="M-8-5h16M-8 0h16M-8 5h16" stroke="#f4d2c4"/><path d="M8 4q12 0 9-14" fill="none" stroke="#a33a27" stroke-width="2"/>',
-    sea: '<path d="M2-18v24H20zM-2-12v18h-13z" fill="#fffaf0" stroke="#2b2418" stroke-width="1.5" stroke-linejoin="round"/><path d="M-19 9h38l-7 8h-24z" fill="#a9763f" stroke="#2b2418" stroke-width="1.5" stroke-linejoin="round"/>',
-    unknown: '<text x="0" y="12" text-anchor="middle" font-size="36" font-weight="bold" style="stroke:none">?</text>'
-  };
-
-  function mapSvg() {
-    const route = ISLANDS.map((island, i) => `${i ? 'L' : 'M'}${SPOTS[island.id].join(' ')}`).join(' ');
-    const waves = [[40, 160], [200, 60], [180, 220], [320, 220], [50, 320], [170, 370], [320, 390], [150, 490], [30, 480]]
-      .map(([x, y]) => `<path d="M${x} ${y}q6-6 12 0t12 0" fill="none" stroke="#8fb9c0" stroke-width="2" stroke-linecap="round"/>`).join('');
-    const islands = ISLANDS.map(island => {
-      const [x, y] = SPOTS[island.id];
-      const done = stepsDone(island);
-      const fog = (1 - done / island.steps.length) * 0.75;
-      return `<g class="island" data-island="${island.id}" tabindex="0" role="button" aria-label="${island.name}, ${done} of ${island.steps.length} steps">
-        <g transform="translate(${x} ${y})">
-          <path d="M-58 8C-62-18-30-38-4-34c22-10 58 4 56 28 12 20-14 38-38 34-24 12-70 0-72-20z" fill="#e8cf8e" stroke="#8c6a35" stroke-width="2"/>
-          <path d="M-40 2c-2-20 20-30 36-26 18-8 42 4 40 20 6 16-14 24-30 20-18 10-46 0-46-14z" fill="#9dbb6c"/>
-          ${GLYPHS[island.id]}
-          <g fill="#f7f4ea" opacity="${fog.toFixed(2)}" pointer-events="none">
-            <circle cx="-44" cy="-14" r="18"/><circle cx="-24" cy="-22" r="14"/><circle cx="40" cy="8" r="19"/><circle cx="22" cy="17" r="13"/>
-          </g>
-          <text y="48" text-anchor="middle" font-size="15" font-weight="bold">${island.name}</text>
-          <text y="65" text-anchor="middle" font-size="13">${done === island.steps.length ? '★ treasure found' : `${done} of ${island.steps.length}`}</text>
-        </g>
-      </g>`;
-    }).join('');
-    return fromMarkup(`<svg class="map" viewBox="0 0 360 540" aria-label="Your sea map">
-      <rect width="360" height="540" fill="#cfe3e4"/>${waves}
-      <path d="${route}" fill="none" stroke="#8c6a35" stroke-width="2.5" stroke-dasharray="3 8" stroke-linecap="round"/>
-      <g transform="translate(316 46)"><circle r="24" fill="#fdf7e8" stroke="#8c6a35" stroke-width="2"/><path d="M0-20l5 15 15 5-15 5-5 15-5-15-15-5 15-5z" fill="#1f5573"/><path d="M0-20l5 15H-5z" fill="#a33a27"/></g>
-      ${islands}</svg>`);
-  }
-
-  function mapScreen() {
-    if (ui.island) return islandScreen(ISLANDS.find(i => i.id === ui.island));
-    const svg = mapSvg();
-    svg.querySelectorAll('.island').forEach(g => {
-      const open = () => { ui.island = g.dataset.island; render(); window.scrollTo(0, 0); };
-      g.addEventListener('click', open);
-      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
-    });
-    return [h('h1', {}, 'Your sea map'), h('p', { class: 'soft' }, 'Tap an island. The fog lifts as you go.'), svg];
-  }
-
-  function startFromMap(q) {
-    if (state.current && state.current.status === 'sailing' && !confirm('You are already on a quest. Leave it for this one?')) return;
-    setSail(q.id);
-  }
-
-  function islandScreen(island) {
-    const next = nextStep(island);
-    const steps = island.steps.map((q, i) => {
-      const done = isDone(q);
-      const current = q === next;
-      const blocked = current && blockedBy(q);
-      return h('div', { class: `card step ${done ? 'done' : current ? 'next' : 'locked'}` },
-        h('div', { class: 'mark' }, done ? '✓' : q.treasure ? '★' : i + 1),
-        h('div', {},
-          h('h3', {}, fill(q.title)),
-          h('p', { class: 'soft small' }, `${timeLabel(q.time)} · `, coin(), money(rewardFor(q))),
-          blocked && h('p', { class: 'small' }, blocked),
-          current && !blocked && [
-            h('details', {}, h('summary', {}, 'How to do it'), howList(q)),
-            h('div', { class: 'row' },
-              h('button', { class: 'primary', onclick: () => startFromMap(q) }, 'Do this now'),
-              q.kind !== 'choose' && !q.need && h('button', {
-                onclick: () => {
-                  if (!confirm(`Mark “${fill(q.title)}” as already done? No doubloons for past deeds.`)) return;
-                  state.done[q.id] = 1;
-                  state.skipped[q.id] = true;
-                  if (state.current && state.current.id === q.id) state.current = null;
-                  save();
-                  render();
-                }
-              }, 'Already done'))
-          ],
-          done && state.skipped[q.id] && h('button', {
-            class: 'link',
-            onclick: () => { delete state.done[q.id]; delete state.skipped[q.id]; save(); render(); }
-          }, 'Undo')));
-    });
-    return [
-      h('button', { class: 'link', onclick: () => { ui.island = null; render(); } }, '‹ Back to the map'),
-      h('h1', {}, island.name),
-      h('p', { class: 'soft' }, `Treasure: ${island.treasure}`),
-      h('div', { class: 'progress' }, h('span', { style: `width:${(100 * stepsDone(island)) / island.steps.length}%` })),
-      steps,
-      h('h2', {}, 'Any day'),
-      island.repeats.map(q => h('div', { class: 'card' },
-        h('h3', {}, fill(q.title)),
-        h('p', { class: 'soft small' }, `${timeLabel(q.time)} · `, coin(), money(rewardFor(q))),
-        h('details', {}, h('summary', {}, 'How to do it'), howList(q)),
-        h('button', { class: 'wide', onclick: () => startFromMap(q) }, 'Do this now')))
-    ];
-  }
-
-  /* ---------- log ---------- */
-
-  function writeScreen(kind) {
-    const isFact = kind === 'fact';
-    const title = h('input', { type: 'text', maxlength: 160 });
-    const topic = h('select', {}, TOPICS.concat('Something else').map(t => h('option', { value: t }, t)));
-    topic.value = state.favourite || weeklyTopic();
-    const note = h('textarea', { maxlength: 2000 });
-    const close = () => { ui.screen = null; render(); };
-    return [
-      h('h1', {}, isFact ? 'New fact' : 'New story'),
-      h('form', {
-        onsubmit: e => {
-          e.preventDefault();
-          if (isFact) {
-            if (!note.value.trim()) { note.focus(); return; }
-            state.facts.unshift({ id: uid(), date: Date.now(), topic: topic.value, text: note.value.trim() });
-          } else {
-            if (!title.value.trim()) { title.focus(); return; }
-            state.log.unshift({ id: uid(), date: Date.now(), islandId: '', title: title.value.trim(), note: note.value.trim(), reward: 0 });
-          }
+          if (!name.value.trim()) { name.focus(); return; }
+          state.profile = {
+            name: name.value.trim(), dream: dream.value.trim() || Store.DEFAULT_DREAM,
+            book: book.value.trim(), song: song.value.trim(), photo: '', since: Date.now()
+          };
           save();
-          close();
+          render();
         }
       },
-        isFact ? h('label', {}, 'Topic', topic) : h('label', {}, 'What happened?', title),
-        h('label', {}, isFact ? 'The fact, in your own words' : 'The story (optional)', note),
-        h('button', { type: 'submit', class: 'primary wide' }, 'Save')),
-      h('p', { class: 'center' }, h('button', { class: 'link', onclick: close }, 'Cancel'))
+        h('h1', {}, 'Set Sail'),
+        h('p', { class: 'soft' }, 'Become the greatest version of yourself, one adventure at a time.'),
+        h('label', {}, 'What should your crew call you?', name),
+        h('label', {}, 'Your great dream', dream),
+        h('label', {}, 'What are you reading? (optional)', book),
+        h('label', {}, 'A song you dream of playing (optional)', song),
+        h('button', { type: 'submit', class: 'cta' }, 'Raise the sails'))
     ];
   }
 
-  function removeFrom(listName, id, what) {
-    if (!confirm(`Delete this ${what}? It cannot be brought back.`)) return;
-    state[listName] = state[listName].filter(x => x.id !== id);
+  /* ---------- today ---------- */
+
+  function adventureCard({ quest, goal }) {
+    const art = ART[goal.art];
+    const open = () => push({ name: 'quest', id: quest.id });
+    return h('article', { class: `adventure${art.dark ? ' dark' : ''}`, style: `background:linear-gradient(${art.sky} 50%, ${art.floor} 50%)` },
+      h('img', { src: `art/${goal.art}.svg`, alt: '', style: `object-position:${art.focus}`, onclick: open }),
+      h('div', { class: 'adventure-text' }, h('h3', {}, fill(quest.title)), h('p', {}, `${goal.name} · ${duration(quest.min)}`)),
+      h('button', { class: 'adventure-start', onclick: open }, 'Start'));
+  }
+
+  function todayTab() {
+    const active = state.active && findQuest(state.active.questId);
+    const picks = suggestions(state.mood);
+    return [
+      h('header', { class: 'hello' },
+        h('h1', {}, 'Hello, ', h('b', {}, state.profile.name)),
+        h('button', { class: 'avatar', 'aria-label': 'Your wanted poster', onclick: () => goTab('me') }, avatar())),
+      state.news && h('div', { class: 'banner' },
+        h('span', {}, 'A new look! What you logged before is in your Journal.'),
+        h('button', { class: 'link', onclick: () => { state.news = false; save(); render(); } }, 'OK')),
+      active && h('button', { class: 'banner continue', onclick: () => push({ name: 'quest', id: active.id }) },
+        h('span', {}, `Continue: ${fill(active.title)}`), h('b', {}, '›')),
+      h('h2', { class: 'small-title' }, 'How do you feel?'),
+      h('div', { class: 'moods', role: 'group', 'aria-label': 'How do you feel?' }, MOODS.map(mood =>
+        h('button', {
+          class: 'mood', 'aria-pressed': String(state.mood === mood),
+          onclick: () => { state.mood = mood; save(); render(); }
+        }, h('span', {}, svg(MOOD_ICONS[mood], '0 0 30 30')), MOOD_NAMES[mood]))),
+      h('div', { class: 'row-title' },
+        h('h2', {}, 'Your adventure now'),
+        picks.length > 1 && h('span', { class: 'soft' }, `swipe for ${picks.length - 1} more`)),
+      picks.length
+        ? h('div', { class: 'carousel' }, picks.map(adventureCard))
+        : h('p', { class: 'soft pad' }, 'You have done everything for today. Rest is part of the voyage.')
+    ];
+  }
+
+  /* ---------- a quest, step by step ---------- */
+
+  function questPage(page) {
+    const quest = findQuest(page.id);
+    if (!quest) { nav.stack.pop(); return todayTab(); }
+    const goal = quest.goal;
+    const index = goal.lessons.findIndex(l => l.id === quest.id);
+    const resume = state.active && state.active.questId === quest.id ? state.active.move : 0;
+    const sub = index < 0 ? goal.name : quest.fact ? goal.name : `${goal.name} · lesson ${index + 1} of ${goal.lessons.length}`;
+    return [
+      h('div', { class: 'hero' }, artImage(goal.art, 'hero-art'), backButton()),
+      h('div', { class: 'sheet' },
+        h('div', { class: 'title-row' },
+          h('div', {}, h('h1', {}, fill(quest.title)), h('p', { class: 'soft' }, sub)),
+          h('span', { class: 'chip' }, duration(quest.min))),
+        h('div', { class: 'need' }, h('b', {}, 'You need'), h('span', {}, fill(quest.need))),
+        quest.diagram && h('img', { class: 'diagram', src: quest.diagram, alt: 'Wallet pattern: outside and lining 24 by 11.5 cm, two pockets 11 by 11 cm' }),
+        quest.fact
+          ? h('p', { class: 'soft' }, 'A two-minute story to keep forever.')
+          : [
+            h('h2', {}, `${quest.moves.length} ${quest.moves.length === 1 ? 'move' : 'moves'}, one at a time`),
+            h('ol', { class: 'moves' }, quest.moves.map(([title, text], i) =>
+              h('li', { class: i === resume ? 'now' : '' },
+                h('span', { class: 'num' }, i + 1), h('span', {}, h('b', {}, `${title}. `), fill(text)))))
+          ],
+        h('button', {
+          class: 'cta',
+          onclick: () => {
+            state.active = { questId: quest.id, move: resume };
+            save();
+            push({ name: 'play' });
+          }
+        }, quest.fact ? 'Tell me' : resume ? `Continue move ${resume + 1}` : 'Start move 1'),
+        index >= 0 && !quest.fact && !state.done[quest.id] && h('button', {
+          class: 'link center',
+          onclick: () => {
+            if (!confirm('Tick this lesson as already learned? No doubloons for past deeds.')) return;
+            state.done[quest.id] = 1;
+            state.skipped[quest.id] = true;
+            if (state.active && state.active.questId === quest.id) state.active = null;
+            save();
+            pop();
+          }
+        }, 'I already know this'))
+    ];
+  }
+
+  function timer(minutes) {
+    const button = h('button', { class: 'timer' }, `Start a ${minutes}-minute timer`);
+    let ends = 0;
+    button.addEventListener('click', () => {
+      clearInterval(ticker);
+      if (ends) { ends = 0; button.textContent = `Start a ${minutes}-minute timer`; return; }
+      ends = Date.now() + minutes * 60000;
+      const draw = () => {
+        const left = Math.max(0, Math.round((ends - Date.now()) / 1000));
+        button.textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · tap to stop` : 'Time! Well done.';
+        if (!left) clearInterval(ticker);
+      };
+      draw();
+      ticker = setInterval(draw, 500);
+    });
+    return button;
+  }
+
+  function playPage() {
+    const quest = state.active && findQuest(state.active.questId);
+    if (!quest) { nav.stack = []; return todayTab(); }
+    const i = Math.min(state.active.move, quest.moves.length - 1);
+    const [title, text, minutes] = quest.moves[i];
+    const step = move => { state.active.move = move; save(); render(); };
+    const last = i === quest.moves.length - 1;
+    return [
+      h('div', { class: 'play-top' },
+        h('button', { class: 'round', 'aria-label': 'Leave this quest for now', onclick: pop },
+          svg('<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>')),
+        h('div', { class: 'dots', role: 'img', 'aria-label': `Move ${i + 1} of ${quest.moves.length}` },
+          quest.moves.map((m, j) => h('span', { class: j <= i ? 'on' : '' }))),
+        h('span', { class: 'round spacer' })),
+      artImage(quest.goal.art, 'play-art'),
+      h('div', { class: 'play-text' },
+        h('p', { class: 'soft' }, `${fill(quest.title)} · ${i + 1} of ${quest.moves.length}`),
+        h('h1', {}, title),
+        h('p', { class: 'move-text' }, fill(text)),
+        quest.diagram && h('img', { class: 'diagram', src: quest.diagram, alt: 'Wallet pattern with measurements' }),
+        minutes && timer(minutes)),
+      h('div', { class: 'play-actions' },
+        i > 0 && h('button', { class: 'ghost', onclick: () => step(i - 1) }, 'Back'),
+        h('button', { class: 'cta', onclick: () => (last ? complete(quest) : step(i + 1)) }, last ? 'I did it' : 'Next move'))
+    ];
+  }
+
+  function complete(quest) {
+    const session = {
+      id: Store.uid(), date: Date.now(), goalId: quest.goal.id, questId: quest.id,
+      title: fill(quest.title), story: fill(quest.story), minutes: quest.min, note: '', feeling: ''
+    };
+    state.sessions.unshift(session);
+    state.done[quest.id] = (state.done[quest.id] || 0) + 1;
+    delete state.skipped[quest.id];
+    state.bounty += quest.min * Store.PER_MINUTE;
+    if (quest.fact) state.facts.unshift({ id: Store.uid(), date: Date.now(), topic: quest.title, text: quest.fact });
+    state.active = null;
     save();
+    nav.stack = [{ name: 'done', sessionId: session.id }];
     render();
   }
 
-  function logScreen() {
-    const stories = ui.logView === 'stories';
-    const pick = (id, label) => h('button', {
-      'aria-pressed': String(ui.logView === id),
-      onclick: () => { ui.logView = id; render(); }
-    }, label);
-
-    let body;
-    if (stories) {
-      body = state.log.length
-        ? state.log.map(e => {
-          const island = ISLANDS.find(i => i.id === e.islandId);
-          return h('article', { class: 'card entry' },
-            h('p', { class: 'tag' }, `${niceDate(e.date)}${island ? ` · ${island.name}` : ''}`),
-            h('h3', {}, e.title),
-            e.note && h('p', {}, e.note),
-            h('button', { class: 'link small', onclick: () => removeFrom('log', e.id, 'story') }, 'Delete'));
-        })
-        : h('p', { class: 'soft' }, 'No stories yet. Your first quest will write one.');
-    } else if (state.facts.length) {
-      // Bring back an older fact each day so it stays in your head.
-      const day = Math.floor(Date.now() / 86400000);
-      const recall = state.facts[(day + ui.factOffset) % state.facts.length];
-      body = [
-        h('div', { class: 'card' },
-          h('p', { class: 'tag' }, 'Remember this one?'),
-          h('details', {}, h('summary', {}, `Something about: ${recall.topic}`), h('p', {}, recall.text)),
-          state.facts.length > 1 && h('button', { class: 'link', onclick: () => { ui.factOffset++; render(); } }, 'Another one')),
-        state.facts.map(f => h('article', { class: 'card entry' },
-          h('p', { class: 'tag' }, f.topic),
-          h('p', {}, f.text),
-          h('button', { class: 'link small', onclick: () => removeFrom('facts', f.id, 'fact') }, 'Delete')))
-      ];
-    } else {
-      body = h('p', { class: 'soft' }, 'Your chest is empty. Unknown Island will help you fill it.');
-    }
+  function donePage(page) {
+    const session = state.sessions.find(s => s.id === page.sessionId);
+    if (!session) { nav.stack = []; return todayTab(); }
+    const quest = findQuest(session.questId);
+    const goal = quest ? quest.goal : findGoal(session.goalId);
+    const attached = memories.filter(m => m.sessionId === session.id);
+    const feelings = quest && quest.taste ? ['Loved it', 'Not sure', 'Not for me'] : ['Loved it', 'Okay', 'Hard'];
+    const note = h('textarea', { maxlength: 2000, 'aria-label': 'Note', oninput: () => { session.note = note.value.trim(); save(); } });
+    note.value = session.note;
+    const pageNumber = h('input', {
+      type: 'number', inputmode: 'numeric', min: 1,
+      oninput: () => { state.page = Math.max(0, Number(pageNumber.value) || 0); save(); }
+    });
+    if (state.page) pageNumber.value = state.page;
 
     return [
-      h('h1', {}, 'Captain’s log'),
-      h('div', { class: 'choices' }, pick('stories', 'Stories'), pick('facts', 'Treasure chest')),
-      h('button', { class: 'wide', onclick: () => { ui.screen = stories ? 'story' : 'fact'; render(); } },
-        stories ? '+ Write a story' : '+ Add a fact'),
-      h('p', {}),
-      body
+      artImage(goal ? goal.art : 'summit', 'done-art'),
+      h('div', { class: 'sheet center-text' },
+        h('h1', {}, 'You did it!'),
+        h('p', {}, session.story),
+        h('p', { class: 'reward' }, `+ ${money(session.minutes * Store.PER_MINUTE)} doubloons`),
+        h('div', { class: 'keep' },
+          h('h2', {}, quest && quest.record ? 'Add your video' : 'Keep this moment'),
+          attached.length > 0 && h('div', { class: 'grid' }, attached.map(thumb)),
+          h('button', { class: quest && quest.record && !attached.length ? 'cta' : 'ghost', onclick: () => addMemory(session.goalId, session.id) },
+            attached.length ? 'Add another' : 'Add a video or photo')),
+        h('h2', {}, 'How was it?'),
+        h('div', { class: 'choices' }, feelings.map(feeling =>
+          h('button', {
+            'aria-pressed': String(session.feeling === feeling),
+            onclick: () => {
+              session.feeling = feeling;
+              if (feeling === 'Not for me') state.paused[session.goalId] = true;
+              else if (quest && quest.taste) delete state.paused[session.goalId];
+              save();
+              render();
+            }
+          }, feeling))),
+        session.feeling === 'Not for me' && h('p', { class: 'soft' }, 'No problem, that was worth finding out. It is put away. You can bring it back in Goals.'),
+        quest && quest.page && h('label', {}, 'Page you reached (optional)', pageNumber),
+        h('details', { open: Boolean(session.note) }, h('summary', {}, 'Add a note (optional)'), note),
+        h('button', { class: 'cta', onclick: () => goTab('today') }, 'Done'))
     ];
   }
 
-  /* ---------- poster, photo and backup ---------- */
+  /* ---------- videos and photos ---------- */
 
-  function setPhoto(file) {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 700 / Math.max(img.width, img.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  function addMemory(goalId, sessionId) {
+    picker.onchange = () => {
+      const file = picker.files[0];
+      picker.value = '';
+      if (!file) return;
+      if (!/^(video|image)\//.test(file.type)) { alert('Please choose a video or a photo.'); return; }
+      push({ name: 'memory', file, goalId, sessionId });
+    };
+    picker.click();
+  }
+
+  function makeThumb(url, type) {
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = value => { if (!settled) { settled = true; resolve(value); } };
+      setTimeout(() => finish(''), 8000);
+      const draw = (source, width, height) => {
+        const side = Math.min(width, height);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 320;
+        canvas.getContext('2d').drawImage(source, (width - side) / 2, (height - side) / 2, side, side, 0, 0, 320, 320);
+        return canvas.toDataURL('image/jpeg', 0.75);
+      };
+      if (type === 'photo') {
+        const image = new Image();
+        image.onload = () => finish(draw(image, image.naturalWidth, image.naturalHeight));
+        image.onerror = () => finish('');
+        image.src = url;
+        return;
+      }
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.preload = 'auto';
+      const grab = () => { if (video.videoWidth) finish(draw(video, video.videoWidth, video.videoHeight)); };
+      video.onloadeddata = () => {
+        video.currentTime = Math.min(0.5, (video.duration || 1) / 2);
+        setTimeout(grab, 2000); // some videos cannot skip ahead: take the frame there is
+      };
+      video.onseeked = grab;
+      video.onerror = () => finish('');
+      video.src = url;
+      video.play().then(() => video.pause()).catch(() => {});
+    });
+  }
+
+  function memoryPage(page) {
+    if (!page.url) {
+      page.url = URL.createObjectURL(page.file);
+      pageUrls.push(page.url);
+    }
+    const type = page.file.type.startsWith('video/') ? 'video' : 'photo';
+    const inputDate = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const date = h('input', { type: 'date', max: inputDate(Date.now()), required: true });
+    date.value = inputDate(Math.min(page.file.lastModified || Date.now(), Date.now()));
+    const caption = h('input', { type: 'text', maxlength: 100 });
+    const goal = !page.goalId && h('select', {}, allGoals().map(g => h('option', { value: g.id }, g.name)));
+    const button = h('button', { type: 'submit', class: 'cta' }, 'Keep this memory');
+    const preview = type === 'video'
+      ? h('video', { class: 'preview', src: page.url, controls: true, playsinline: true, preload: 'metadata' })
+      : h('img', { class: 'preview', src: page.url, alt: 'Your photo' });
+
+    return [
+      pageHead('New memory'),
+      h('form', {
+        class: 'pad',
+        onsubmit: async e => {
+          e.preventDefault();
+          button.disabled = true;
+          button.textContent = 'Keeping it…';
+          const [y, m, d] = date.value.split('-').map(Number);
+          const chosen = date.value === inputDate(Date.now()) ? Date.now() : new Date(y, m - 1, d, 12).getTime();
+          const meta = {
+            id: Store.uid(), goalId: page.goalId || goal.value, sessionId: page.sessionId || '',
+            date: chosen, type, caption: caption.value.trim(), size: page.file.size,
+            thumb: await makeThumb(page.url, type)
+          };
+          try {
+            await Store.media.add(meta, page.file);
+          } catch (err) {
+            alert('There was not enough room to keep this. Try a shorter video.');
+            button.disabled = false;
+            button.textContent = 'Keep this memory';
+            return;
+          }
+          memories = memories.concat(meta).sort((a, b) => a.date - b.date);
+          if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+          if (nav.stack.at(-1) === page) pop();
+        }
+      },
+        preview,
+        h('label', {}, 'When was this?', date),
+        goal && h('label', {}, 'Which goal?', goal),
+        h('label', {}, 'A few words (optional)', caption),
+        type === 'video' && h('p', { class: 'soft small' }, 'Short clips are best, under a minute. Keep the original in Photos too.'),
+        button)
+    ];
+  }
+
+  function closeOverlay() {
+    overlay.hidden = true;
+    overlay.replaceChildren();
+    overlay.className = '';
+  }
+
+  async function viewMemory(memory) {
+    const blob = await Store.media.file(memory.id).catch(() => null);
+    if (!blob) { alert('That memory could not be opened.'); return; }
+    const url = URL.createObjectURL(blob);
+    const close = () => { URL.revokeObjectURL(url); closeOverlay(); };
+    const goal = findGoal(memory.goalId);
+    overlay.className = 'film viewer';
+    overlay.replaceChildren(
+      memory.type === 'video'
+        ? h('video', { src: url, controls: true, autoplay: true, playsinline: true })
+        : h('img', { src: url, alt: memory.caption || 'Your photo' }),
+      h('div', { class: 'film-top' },
+        h('span', {}, `${goal ? `${goal.name} · ` : ''}${Film.niceDate(memory.date)}`),
+        h('button', { class: 'film-button', onclick: close }, 'Close')),
+      h('div', { class: 'film-bottom' },
+        memory.caption && h('p', {}, memory.caption),
+        h('button', {
+          class: 'film-button',
+          onclick: async () => {
+            if (!confirm('Delete this memory from the app? It cannot be brought back.')) return;
+            await Store.media.remove(memory.id);
+            memories = memories.filter(m => m.id !== memory.id);
+            close();
+            render();
+          }
+        }, 'Delete')));
+    overlay.hidden = false;
+  }
+
+  async function openFilm(list, title, withGoal) {
+    overlay.className = 'film';
+    overlay.replaceChildren(h('div', { class: 'film-card' }, h('h2', {}, 'Gathering your memories…')));
+    overlay.hidden = false;
+    const items = [];
+    for (const memory of list) {
+      const blob = await Store.media.file(memory.id).catch(() => null);
+      const goal = withGoal && findGoal(memory.goalId);
+      if (blob) {
+        items.push({
+          type: memory.type, date: memory.date, url: URL.createObjectURL(blob),
+          caption: [goal && goal.name, memory.caption].filter(Boolean).join(' · ')
+        });
+      }
+    }
+    if (!items.length) { closeOverlay(); alert('Those memories could not be opened.'); return; }
+    Film.play(overlay, items, title, () => {
+      items.forEach(i => URL.revokeObjectURL(i.url));
+      overlay.className = '';
+    });
+  }
+
+  /* ---------- goals ---------- */
+
+  function goalRow(goal) {
+    const minutes = minutesOf(goalSessions(goal.id));
+    const count = goalMemories(goal.id).length;
+    const total = goal.lessons.length;
+    return h('button', { class: `goal-row${state.paused[goal.id] ? ' paused' : ''}`, onclick: () => push({ name: 'goal', id: goal.id }) },
+      artImage(goal.art, ''),
+      h('span', { class: 'goal-info' },
+        h('b', {}, goal.name),
+        h('span', { class: 'soft small' },
+          [level(minutes).name, minutes && duration(minutes), count && `${count} ${count === 1 ? 'memory' : 'memories'}`].filter(Boolean).join(' · ')),
+        total > 0 && bar(lessonsDone(goal) / total)));
+  }
+
+  function goalsTab() {
+    const goals = allGoals();
+    const paused = goals.filter(g => state.paused[g.id]);
+    return [
+      h('div', { class: 'top-title' }, h('h1', {}, 'Your goals'), h('p', { class: 'soft' }, 'Everything you’re becoming great at.')),
+      h('div', { class: 'pad' },
+        goals.filter(g => !state.paused[g.id]).map(goalRow),
+        h('button', { class: 'ghost wide', onclick: () => push({ name: 'newgoal' }) }, '+ New goal'),
+        paused.length > 0 && [h('h2', {}, 'Put away for now'), paused.map(goalRow)])
+    ];
+  }
+
+  function pathRow(goal, quest, mark, className) {
+    return h('button', { class: `path-row ${className}`, onclick: () => push({ name: 'quest', id: quest.id }) },
+      h('span', { class: 'num' }, mark),
+      h('span', { class: 'goal-info' }, h('b', {}, fill(quest.title)), h('span', { class: 'soft small' }, duration(quest.min))));
+  }
+
+  function goalPage(page) {
+    const goal = findGoal(page.id);
+    if (!goal) { nav.stack.pop(); return goalsTab(); }
+    const minutes = minutesOf(goalSessions(goal.id));
+    const rank = level(minutes);
+    const list = goalMemories(goal.id);
+    const next = nextLesson(goal);
+    const facts = goal.id === 'curiosity';
+    const dream = h('input', { type: 'text', maxlength: 160, 'aria-label': 'What does great look like?' });
+    dream.value = goal.dream;
+
+    return [
+      h('div', { class: 'hero short' }, artImage(goal.art, 'hero-art'), backButton()),
+      h('div', { class: 'sheet' },
+        h('h1', {}, goal.name),
+        page.editing
+          ? h('form', {
+            onsubmit: e => {
+              e.preventDefault();
+              const value = dream.value.trim();
+              if (goal.custom) state.custom.find(c => c.id === goal.id).dream = value;
+              else if (value) state.dreams[goal.id] = value;
+              else delete state.dreams[goal.id];
+              page.editing = false;
+              save();
+              render();
+            }
+          }, dream, h('button', { type: 'submit', class: 'ghost wide' }, 'Save my dream'))
+          : h('p', { class: 'dream' }, `“${goal.dream}” `,
+            h('button', { class: 'link', onclick: () => { page.editing = true; render(); } }, 'Edit')),
+        h('div', { class: 'card' },
+          h('div', { class: 'between' }, h('b', {}, rank.name), h('span', { class: 'soft' }, `${duration(minutes)} practised`)),
+          bar(rank.share),
+          h('p', { class: 'soft small' }, rank.next ? `${duration(rank.left)} to ${rank.next}` : 'You reached the top rank.')),
+
+        h('h2', {}, 'Your journey on film'),
+        list.length === 0 && h('p', { class: 'soft' }, 'Add your Day 1, even if it is rough. One day you will love watching it.'),
+        list.length >= 2 && h('div', { class: 'then-now' },
+          h('div', {}, thumb(list[0]), h('span', { class: 'small' }, `Then · ${Film.niceDate(list[0].date)}`)),
+          h('div', {}, thumb(list.at(-1)), h('span', { class: 'small' }, `Now · ${Film.niceDate(list.at(-1).date)}`))),
+        list.length > 0 && h('button', { class: 'cta', onclick: () => openFilm(list, `${goal.name}: my journey`) }, `Watch my film (${list.length})`),
+        list.length > 0 && h('div', { class: 'grid' }, list.slice().reverse().map(thumb)),
+        h('button', { class: 'ghost wide', onclick: () => addMemory(goal.id) }, '+ Add a video or photo'),
+
+        facts
+          ? [
+            h('h2', {}, 'Facts to tell'),
+            next
+              ? h('button', { class: 'cta', onclick: () => push({ name: 'quest', id: next.id }) }, 'Learn a new one')
+              : h('p', { class: 'soft' }, 'You know them all.'),
+            h('button', { class: 'ghost wide', onclick: () => push({ name: 'facts' }) }, `Things you know (${state.facts.length})`)
+          ]
+          : goal.lessons.length > 0 && [
+            h('h2', {}, `The path · ${lessonsDone(goal)} of ${goal.lessons.length}`),
+            goal.lessons.map((l, i) => pathRow(goal, l, state.done[l.id] ? '✓' : i + 1,
+              state.done[l.id] ? 'done' : next && next.id === l.id ? 'next' : ''))
+          ],
+        goal.lessons.some(l => state.skipped[l.id]) && h('button', {
+          class: 'link',
+          onclick: () => {
+            goal.lessons.filter(l => state.skipped[l.id]).forEach(l => { delete state.done[l.id]; delete state.skipped[l.id]; });
+            save();
+            render();
+          }
+        }, 'Untick lessons I marked as known'),
+        goal.practice.length > 0 && [h('h2', {}, 'Any day'), goal.practice.map(p => pathRow(goal, p, '↻', ''))],
+
+        h('div', { class: 'between foot' },
+          h('button', {
+            class: 'link',
+            onclick: () => {
+              if (state.paused[goal.id]) delete state.paused[goal.id]; else state.paused[goal.id] = true;
+              save();
+              render();
+            }
+          }, state.paused[goal.id] ? 'Bring this goal back' : 'Put this goal away'),
+          goal.custom && h('button', {
+            class: 'link',
+            onclick: () => {
+              if (!confirm(`Delete the goal “${goal.name}”? Your journal entries and memories stay.`)) return;
+              state.custom = state.custom.filter(c => c.id !== goal.id);
+              save();
+              pop();
+            }
+          }, 'Delete goal')))
+    ];
+  }
+
+  function newGoalPage(page) {
+    page.art = page.art || 'summit';
+    page.values = page.values || { name: '', dream: '', steps: '' };
+    const field = (key, el) => {
+      el.value = page.values[key];
+      el.addEventListener('input', () => { page.values[key] = el.value; });
+      return el;
+    };
+    const name = field('name', h('input', { type: 'text', maxlength: 40, placeholder: 'Cooking, dancing, history…' }));
+    const dream = field('dream', h('input', { type: 'text', maxlength: 160 }));
+    const steps = field('steps', h('textarea', { maxlength: 2000, placeholder: 'One step per line' }));
+    return [
+      pageHead('New goal'),
+      h('form', {
+        class: 'pad',
+        onsubmit: e => {
+          e.preventDefault();
+          if (!name.value.trim()) { name.focus(); return; }
+          const id = `c_${Store.uid()}`;
+          state.custom.push({
+            id, name: name.value.trim(), dream: dream.value.trim(), art: page.art,
+            steps: steps.value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 30)
+          });
+          save();
+          replace({ name: 'goal', id });
+        }
+      },
+        h('label', {}, 'What do you want to be great at?', name),
+        h('label', {}, 'What does great look like?', dream),
+        h('p', { class: 'label' }, 'Pick a picture'),
+        h('div', { class: 'art-choices' }, ARTS.map(art => h('button', {
+          type: 'button', 'aria-pressed': String(page.art === art), 'aria-label': art,
+          onclick: () => { page.art = art; render(); }
+        }, artImage(art, '')))),
+        h('label', {}, 'Steps on the way (optional)', steps),
+        h('button', { type: 'submit', class: 'cta' }, 'Add my goal'))
+    ];
+  }
+
+  /* ---------- journal ---------- */
+
+  function weekChart() {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const from = new Date(start); from.setDate(start.getDate() + i);
+      return minutesOf(state.sessions.filter(s => dayKey(s.date) === dayKey(from.getTime())));
+    });
+    const top = Math.max(30, ...days);
+    const today = (new Date().getDay() + 6) % 7;
+    const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    return h('div', { class: 'card' },
+      h('div', { class: 'between' }, h('b', {}, 'Minutes of adventure this week'), h('b', { class: 'accent' }, days.reduce((a, b) => a + b, 0))),
+      h('div', { class: 'chart', role: 'img', 'aria-label': days.map((m, i) => `${names[i]} ${m} minutes`).join(', ') },
+        days.map((m, i) => h('span', { class: `${m ? '' : 'none'}${i === today ? ' today' : ''}`, style: `height:${m ? Math.max(12, Math.round((m / top) * 100)) : 6}px` }))),
+      h('div', { class: 'chart-days', 'aria-hidden': 'true' }, names.map(n => h('span', {}, n[0]))));
+  }
+
+  function journalTab() {
+    // Quests you finished, and memories you added on their own.
+    const entries = state.sessions.map(s => ({ date: s.date, session: s }))
+      .concat(memories.filter(m => !m.sessionId).map(m => ({ date: m.date, memory: m })))
+      .sort((a, b) => b.date - a.date);
+    const shown = nav.shown || 20;
+
+    const row = entry => {
+      const s = entry.session;
+      const memory = entry.memory || memories.find(m => m.sessionId === s.id);
+      const goal = findGoal(s ? s.goalId : memory.goalId);
+      return h('article', { class: 'entry' },
+        memory && memory.thumb ? thumb(memory) : artImage(goal ? goal.art : 'summit', 'entry-art'),
+        h('div', { class: 'goal-info' },
+          h('span', { class: 'soft small' }, `${when(entry.date)}${goal ? ` · ${goal.name}` : ''}`),
+          h('span', {}, s ? s.story || s.title : memory.caption || `You added a ${memory.type} to your journey.`),
+          s && s.note && h('span', { class: 'note' }, s.note)),
+        s && h('button', {
+          class: 'remove', 'aria-label': `Remove: ${s.title}`,
+          onclick: () => {
+            if (!confirm('Remove this from your journal?')) return;
+            state.sessions = state.sessions.filter(x => x.id !== s.id);
+            save();
+            render();
+          }
+        }, '×'));
+    };
+
+    return [
+      h('div', { class: 'top-title' }, h('h1', {}, 'Look what you did')),
+      h('div', { class: 'pad' },
+        weekChart(),
+        memories.length > 0 && [
+          h('h2', {}, 'Your memories'),
+          h('div', { class: 'grid' },
+            memories.slice(-3).reverse().map(thumb),
+            h('button', { class: 'thumb all', onclick: () => push({ name: 'memories' }) }, 'All')),
+          h('button', { class: 'cta', onclick: () => openFilm(memories, 'My voyage so far', true) }, 'Watch my voyage')
+        ],
+        h('div', { class: 'row' },
+          h('button', { class: 'ghost', onclick: () => push({ name: 'facts' }) }, `Things you know (${state.facts.length})`),
+          h('button', { class: 'ghost', onclick: () => push({ name: 'write' }) }, '+ My own memory')),
+        entries.length === 0 && h('p', { class: 'soft center-text' }, 'This writes itself. Your first adventure will appear here.'),
+        entries.slice(0, shown).map(row),
+        entries.length > shown && h('button', { class: 'ghost wide', onclick: () => { nav.shown = shown + 30; render(); } }, 'Show older'))
+    ];
+  }
+
+  function memoriesPage() {
+    return [
+      pageHead('Your memories'),
+      h('div', { class: 'pad' },
+        memories.length
+          ? [
+            h('button', { class: 'cta', onclick: () => openFilm(memories, 'My voyage so far', true) }, 'Watch my voyage'),
+            h('div', { class: 'grid' }, memories.slice().reverse().map(thumb))
+          ]
+          : h('p', { class: 'soft' }, 'No memories yet.'))
+    ];
+  }
+
+  function factsPage() {
+    return [
+      pageHead('Things you know'),
+      h('div', { class: 'pad' },
+        state.facts.length
+          ? state.facts.map(f => h('article', { class: 'card' },
+            h('b', {}, f.topic), h('p', {}, f.text),
+            h('button', {
+              class: 'link',
+              onclick: () => {
+                if (!confirm('Delete this fact?')) return;
+                state.facts = state.facts.filter(x => x.id !== f.id);
+                save();
+                render();
+              }
+            }, 'Delete')))
+          : h('p', { class: 'soft' }, 'Pick the Curious mood and your first story will appear.'))
+    ];
+  }
+
+  function writePage() {
+    const title = h('input', { type: 'text', maxlength: 160, required: true });
+    const note = h('textarea', { maxlength: 2000 });
+    return [
+      pageHead('My own memory'),
+      h('form', {
+        class: 'pad',
+        onsubmit: e => {
+          e.preventDefault();
+          if (!title.value.trim()) { title.focus(); return; }
+          state.sessions.unshift({
+            id: Store.uid(), date: Date.now(), goalId: '', questId: '', title: title.value.trim(),
+            story: title.value.trim(), minutes: 0, note: note.value.trim(), feeling: ''
+          });
+          save();
+          pop();
+        }
+      },
+        h('label', {}, 'What happened?', title),
+        h('label', {}, 'More (optional)', note),
+        h('button', { type: 'submit', class: 'cta' }, 'Keep it'))
+    ];
+  }
+
+  /* ---------- you ---------- */
+
+  function setPhoto() {
+    picker.onchange = async () => {
+      const file = picker.files[0];
+      picker.value = '';
+      if (!file || !file.type.startsWith('image/')) return;
+      const url = URL.createObjectURL(file);
+      const photo = await makeThumb(url, 'photo');
       URL.revokeObjectURL(url);
-      const before = state.profile.photo;
-      state.profile.photo = canvas.toDataURL('image/jpeg', 0.8);
-      if (!save()) state.profile.photo = before;
+      if (!photo) { alert('That picture could not be opened.'); return; }
+      state.profile.photo = photo;
+      save();
       render();
     };
-    img.onerror = () => { URL.revokeObjectURL(url); alert('That picture could not be opened.'); };
-    img.src = url;
+    picker.click();
   }
 
   async function exportBackup() {
-    const name = `set-sail-backup-${today()}.json`;
-    const file = new File([JSON.stringify(state)], name, { type: 'application/json' });
+    const file = new File([JSON.stringify(state)], `set-sail-backup-${dayKey(Date.now())}.json`, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file] }); return; } catch (e) {
         if (e.name === 'AbortError') return;
       }
     }
-    const a = h('a', { href: URL.createObjectURL(file), download: name });
+    const a = h('a', { href: URL.createObjectURL(file), download: file.name });
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
 
-  async function importBackup(file) {
-    let data;
-    try { data = clean(JSON.parse(await file.text())); } catch (e) { data = null; }
-    if (!data || !data.profile) { alert('That file is not a Set Sail backup.'); return; }
-    if (!confirm('Replace everything on this device with the backup?')) return;
-    state = data;
-    save();
-    render();
+  function meTab() {
+    const p = state.profile;
+    const quests = state.sessions.filter(s => s.questId).length;
+    const restore = h('input', {
+      type: 'file', accept: '.json,application/json', hidden: true,
+      onchange: async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        let data = null;
+        try { data = Store.fromBackup(JSON.parse(await file.text())); } catch (err) { data = null; }
+        if (!data) { alert('That file is not a Set Sail backup.'); return; }
+        if (!confirm('Replace your journal and goals on this phone with the backup?')) return;
+        state = data;
+        save();
+        render();
+      }
+    });
+    const used = h('p', { class: 'soft small' });
+    const bytes = memories.reduce((sum, m) => sum + (m.size || 0), 0);
+    if (bytes) used.textContent = `Your videos and photos take ${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} MB.`;
+    const standalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+
+    return [
+      h('div', { class: 'top-title' }, h('h1', {}, 'You')),
+      h('div', { class: 'pad' },
+        h('div', { class: 'poster' },
+          h('p', { class: 'wanted' }, 'WANTED'),
+          p.photo ? h('img', { class: 'portrait', src: p.photo, alt: 'Your portrait' }) : h('div', { class: 'portrait' }, avatar()),
+          h('p', { class: 'poster-name' }, p.name),
+          h('p', { class: 'bounty' }, `${money(state.bounty)} doubloons`),
+          h('p', { class: 'dream' }, `“${p.dream}”`),
+          h('p', { class: 'soft small' }, `${quests} ${quests === 1 ? 'quest' : 'quests'} completed`)),
+        h('div', { class: 'row' },
+          h('button', { class: 'ghost', onclick: setPhoto }, p.photo ? 'Change photo' : 'Add photo'),
+          h('button', { class: 'ghost', onclick: () => push({ name: 'edit' }) }, 'Edit details')),
+        h('div', { class: 'card' },
+          h('b', {}, 'Keep it safe'),
+          h('p', { class: 'soft small' }, 'Everything lives only on this phone. A backup saves your journal and goals, not your videos, so keep the originals in Photos.'),
+          used,
+          h('div', { class: 'row' },
+            h('button', { class: 'ghost', onclick: exportBackup }, 'Save backup'),
+            h('button', { class: 'ghost', onclick: () => restore.click() }, 'Restore'))),
+        !standalone && h('p', { class: 'soft small center-text' }, 'On iPhone: open this in Safari, tap Share, then “Add to Home Screen”.'),
+        restore)
+    ];
   }
 
-  function editScreen() {
+  function editPage() {
     const p = state.profile;
     const field = (value, max) => { const el = h('input', { type: 'text', maxlength: max }); el.value = value; return el; };
     const name = field(p.name, 40), dream = field(p.dream, 160), book = field(p.book, 80), song = field(p.song, 80);
-    const close = () => { ui.screen = null; render(); };
     return [
-      h('h1', {}, 'Your details'),
+      pageHead('Your details'),
       h('form', {
+        class: 'pad',
         onsubmit: e => {
           e.preventDefault();
           Object.assign(p, {
-            name: name.value.trim() || p.name, dream: dream.value.trim() || DEFAULT_DREAM,
+            name: name.value.trim() || p.name, dream: dream.value.trim() || Store.DEFAULT_DREAM,
             book: book.value.trim(), song: song.value.trim()
           });
           save();
-          close();
+          pop();
         }
       },
         h('label', {}, 'Captain name', name),
         h('label', {}, 'Your great dream', dream),
         h('label', {}, 'What you are reading', book),
-        h('label', {}, 'Your showstopper song', song),
-        h('button', { type: 'submit', class: 'primary wide' }, 'Save')),
-      h('p', { class: 'center' }, h('button', { class: 'link', onclick: close }, 'Cancel'))
-    ];
-  }
-
-  function posterScreen() {
-    const p = state.profile;
-    const portrait = p.photo
-      ? h('img', { class: 'portrait', src: p.photo, alt: 'Your portrait' })
-      : fromMarkup('<svg class="portrait" viewBox="0 0 200 150" aria-label="Captain silhouette"><g fill="#6e5430"><circle cx="100" cy="78" r="30"/><path d="M45 150c4-32 28-44 55-44s51 12 55 44z"/><path d="M48 62c18-6 26-38 52-38s34 32 52 38c-30 8-74 8-104 0z"/></g><circle cx="100" cy="45" r="7" fill="#e2c98f"/></svg>');
-    const photoInput = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: e => e.target.files[0] && setPhoto(e.target.files[0]) });
-    const backupInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: e => e.target.files[0] && importBackup(e.target.files[0]) });
-    const quests = Object.entries(state.done).reduce((sum, [id, n]) => sum + (state.skipped[id] ? 0 : n), 0);
-    const standalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
-
-    return [
-      h('div', { class: 'poster' },
-        h('p', { class: 'wanted' }, 'WANTED'),
-        portrait,
-        h('p', { class: 'name' }, p.name),
-        h('p', {}, 'Adventurer at large'),
-        h('p', { class: 'bounty' }, coin(), money(state.bounty)),
-        h('p', { class: 'dream' }, `“${p.dream}”`)),
-      h('p', { class: 'center soft' }, `${quests} ${quests === 1 ? 'quest' : 'quests'} completed`),
-      h('div', { class: 'row' },
-        h('button', { onclick: () => photoInput.click() }, p.photo ? 'Change photo' : 'Add photo'),
-        h('button', { onclick: () => { ui.screen = 'edit'; render(); } }, 'Edit details')),
-      h('div', { class: 'card', style: 'margin-top:14px' },
-        h('h3', {}, 'Keep your log safe'),
-        h('p', { class: 'small soft' }, 'Everything lives only on this device. Save a backup now and then (to Files or iCloud).'),
-        h('div', { class: 'row' },
-          h('button', { onclick: exportBackup }, 'Save backup'),
-          h('button', { onclick: () => backupInput.click() }, 'Restore'))),
-      !standalone && h('p', { class: 'small soft center' }, 'On iPhone: open this in Safari, tap Share, then “Add to Home Screen”. Do this before you start your log.'),
-      photoInput, backupInput
+        h('label', {}, 'The song you dream of playing', song),
+        h('button', { type: 'submit', class: 'cta' }, 'Save'))
     ];
   }
 
   /* ---------- drawing the app ---------- */
 
-  function questTab() {
-    if (state.current && state.current.status === 'offered' && state.current.day !== today()) state.current = null;
-    if (!state.current) return askScreen();
-    return state.current.status === 'sailing' ? sailingScreen() : offeredScreen();
-  }
-
-  const SCREENS = {
-    welcome, report: reportScreen, farewell: farewellScreen, edit: editScreen,
-    story: () => writeScreen('story'), fact: () => writeScreen('fact')
+  const TABS = { today: todayTab, goals: goalsTab, journal: journalTab, me: meTab };
+  const PAGES = {
+    quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
+    goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage
   };
-  const TABS = { quest: questTab, map: mapScreen, log: logScreen, poster: posterScreen };
-
-  let lastPage = '';
 
   function render() {
-    if (ui.screen === 'report' && !state.current) ui.screen = null;
-    const build = !state.profile ? onboarding : SCREENS[ui.screen] || TABS[ui.tab];
-    view.replaceChildren(...[build()].flat(Infinity).filter(Boolean));
+    clearInterval(ticker);
+    const page = state.profile ? nav.stack.at(-1) : null;
+    const route = !state.profile ? 'welcome'
+      : page ? `${page.name}/${page.id || page.sessionId || ''}/${page.name === 'play' && state.active ? state.active.move : ''}/${nav.stack.length}` : nav.tab;
+    const moved = route !== lastRoute;
+    if (moved && (!page || page.name !== 'memory')) {
+      pageUrls.forEach(u => URL.revokeObjectURL(u));
+      pageUrls = [];
+    }
+    const scroll = window.scrollY;
 
-    const sailing = Boolean(state.profile && !ui.screen && ui.tab === 'quest' && state.current && state.current.status === 'sailing');
-    document.body.classList.toggle('sailing', sailing);
-    tabs.hidden = !state.profile || sailing || Boolean(ui.screen);
+    const content = !state.profile ? onboarding() : page ? PAGES[page.name](page) : TABS[nav.tab]();
+    view.className = !state.profile ? 'welcome' : page ? `page page-${page.name}` : `tab tab-${nav.tab}`;
+    view.replaceChildren(...[content].flat(Infinity).filter(Boolean));
+
+    tabs.hidden = !state.profile || nav.stack.length > 0;
     tabs.querySelectorAll('button').forEach(b => {
-      if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page');
+      if (b.dataset.tab === nav.tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
-
-    const page = `${ui.tab}/${ui.screen}/${ui.island}/${state.current && state.current.status}`;
-    if (page !== lastPage) window.scrollTo(0, 0);
-    lastPage = page;
-  }
-
-  function go(tab) {
-    ui.tab = tab;
-    ui.screen = null;
-    ui.island = null;
-    render();
+    window.scrollTo(0, moved ? 0 : scroll);
+    lastRoute = route;
   }
 
   tabs.addEventListener('click', e => {
     const button = e.target.closest('button[data-tab]');
-    if (button) go(button.dataset.tab);
+    if (button) goTab(button.dataset.tab);
   });
 
+  // Keeps a log carried over from the first version. An empty journal is never written.
+  if (state.profile) save();
   render();
+
+  // Videos and photos load a moment after the screen appears.
+  Store.media.all().then(list => {
+    memories = list;
+    const page = nav.stack.at(-1);
+    if (!page || page.name !== 'memory') render();
+  }).catch(() => {});
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  // Ask the browser not to clear the log when space runs low.
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 })();

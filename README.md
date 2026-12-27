@@ -1,21 +1,24 @@
 # Set Sail
 
-One quest at a time, then put the phone down.
+Pick a mood, follow one adventure step by step, and watch yourself grow.
 
 **Open it:** https://inessousa11.github.io/set-sail/
 
-## Put it on your iPhone
-1. Open the address above in **Safari**.
-2. Tap **Share**, then **Add to Home Screen**.
-3. Open it from the new icon and only then start your log.
+## On your iPhone
+Open the address in **Safari**, tap **Share**, then **Add to Home Screen**.
 
-## Update it
+## Your data
+Your journal, goals, videos and photos stay on your phone. Nothing is uploaded.
+The backup (in **You**) holds the journal and goals, not the videos, so keep the originals in Photos.
+
+## The files
+- `content.js`: goals, lessons and facts. Edit this to change what the app teaches.
+  Keep each `id` as it is: progress is remembered by it.
+- `app.js`: the screens. `store.js`: saving. `film.js`: your memory films.
+- `art/`: the drawings.
+
 Changes pushed to the `main` branch go live within a few minutes.
-Your log stays on your phone. Keep the same address, or you would start with an empty one.
-
-## Change the quests
-Edit `quests.js`. Each quest has a title, a time (15, 60 or 180 minutes), an energy level and its steps.
-Keep each `id` as it is: your progress is remembered by it.
+Keep the same address, or the app would start empty.
 
 ## Try it on the computer
 Double-click `index.html`.

@@ -1,0 +1,186 @@
+/* Your journal is kept in localStorage, your videos and photos in IndexedDB.
+   Nothing is sent anywhere. */
+const Store = (() => {
+  'use strict';
+
+  const KEY = 'setsail.v2';
+  const OLD_KEY = 'setsail.v1';
+  const DEFAULT_DREAM = 'Become the greatest version of myself';
+  const PER_MINUTE = 100000; // doubloons
+
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  const blank = () => ({
+    v: 2, profile: null, custom: [], dreams: {}, paused: {}, done: {}, skipped: {},
+    sessions: [], facts: [], bounty: 0, mood: 'bored', page: 0, active: null, news: false
+  });
+
+  const text = (v, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const isObj = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const safeKey = k => /^[\w-]{1,60}$/.test(k) && k !== '__proto__';
+  const list = v => (Array.isArray(v) ? v.filter(isObj) : []);
+
+  function pick(source, convert) {
+    const out = {};
+    if (isObj(source)) {
+      Object.keys(source).filter(safeKey).forEach(k => {
+        const v = convert(source[k]);
+        if (v) out[k] = v;
+      });
+    }
+    return out;
+  }
+
+  // Accepts only the shapes the app knows, so a damaged or edited backup cannot break it.
+  function clean(raw) {
+    const data = blank();
+    if (!isObj(raw)) return data;
+    if (isObj(raw.profile)) {
+      const p = raw.profile;
+      data.profile = {
+        name: text(p.name, 40) || 'Captain',
+        dream: text(p.dream, 160) || DEFAULT_DREAM,
+        book: text(p.book, 80),
+        song: text(p.song, 80),
+        photo: typeof p.photo === 'string' && p.photo.startsWith('data:image/') ? p.photo : '',
+        since: Number(p.since) || Date.now()
+      };
+    }
+    data.custom = list(raw.custom)
+      .filter(c => /^c_[a-z0-9]{1,30}$/.test(c.id) && text(c.name, 40))
+      .map(c => ({
+        id: c.id, name: text(c.name, 40), dream: text(c.dream, 160),
+        art: ARTS.includes(c.art) ? c.art : 'summit',
+        steps: (Array.isArray(c.steps) ? c.steps : []).map(s => text(s, 80)).filter(Boolean).slice(0, 30)
+      }));
+    data.dreams = pick(raw.dreams, v => text(v, 160));
+    data.paused = pick(raw.paused, Boolean);
+    data.done = pick(raw.done, v => (Number(v) > 0 ? Number(v) : 0));
+    data.skipped = pick(raw.skipped, Boolean);
+    data.sessions = list(raw.sessions).map(s => ({
+      id: text(s.id, 40) || uid(), date: Number(s.date) || Date.now(), goalId: text(s.goalId, 40),
+      questId: text(s.questId, 60), title: text(s.title, 160), story: text(s.story, 240),
+      minutes: Math.max(0, Number(s.minutes) || 0), note: text(s.note), feeling: text(s.feeling, 20)
+    }));
+    data.facts = list(raw.facts).filter(f => text(f.text)).map(f => ({
+      id: text(f.id, 40) || uid(), date: Number(f.date) || Date.now(), topic: text(f.topic, 60), text: text(f.text)
+    }));
+    data.bounty = Math.max(0, Number(raw.bounty) || 0);
+    if (MOODS.includes(raw.mood)) data.mood = raw.mood;
+    data.page = Math.max(0, Number(raw.page) || 0);
+    if (isObj(raw.active) && text(raw.active.questId, 60)) {
+      data.active = { questId: text(raw.active.questId, 60), move: Math.max(0, Number(raw.active.move) || 0) };
+    }
+    data.news = Boolean(raw.news);
+    return data;
+  }
+
+  // The first version of the app: carry its log over to the new one.
+  function fromV1(old) {
+    if (!isObj(old)) return null;
+    const goals = { piano: 'piano', story: 'reading', magic: 'magic', workshop: 'sewing', sea: 'explore', unknown: 'curiosity' };
+    const minutes = reward => (!reward ? 0 : reward >= 20000000 ? 180 : reward === 10000000 ? 180 : reward >= 3000000 ? 60 : 15);
+    return {
+      profile: old.profile,
+      done: old.done,
+      skipped: old.skipped,
+      facts: old.facts,
+      bounty: old.bounty,
+      sessions: list(old.log).map(e => ({
+        id: e.id, date: e.date, goalId: goals[e.islandId] || '', title: e.title, story: e.title,
+        note: e.note, minutes: minutes(Number(e.reward))
+      })),
+      news: true
+    };
+  }
+
+  const read = key => {
+    try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+  };
+
+  function load() {
+    const current = read(KEY);
+    if (current) return clean(current);
+    try {
+      // Keep anything unreadable instead of writing over it.
+      const raw = localStorage.getItem(KEY);
+      if (raw) localStorage.setItem(KEY + '.broken', raw);
+    } catch (e) { /* storage blocked */ }
+    const old = fromV1(read(OLD_KEY));
+    return old ? clean(old) : blank();
+  }
+
+  // Reads a backup file made by either version.
+  function fromBackup(raw) {
+    const data = clean(raw && raw.v === 2 ? raw : fromV1(raw));
+    return data.profile ? data : null;
+  }
+
+  /* ---------- videos and photos ---------- */
+
+  let opening = null;
+
+  function open() {
+    opening = opening || new Promise((resolve, reject) => {
+      const request = indexedDB.open('setsail', 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore('meta', { keyPath: 'id' });
+        request.result.createObjectStore('files');
+      };
+      request.onsuccess = () => {
+        request.result.onclose = () => { opening = null; };
+        resolve(request.result);
+      };
+      request.onerror = () => { opening = null; reject(request.error); };
+    });
+    return opening;
+  }
+
+  function run(stores, mode, work) {
+    return open().then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction(stores, mode);
+      const request = work(tx);
+      const fail = () => {
+        const error = tx.error || (request && request.error);
+        try { tx.abort(); } catch (e) { /* already closed */ }
+        reject(error);
+      };
+      tx.oncomplete = () => resolve(request && request.result);
+      tx.onerror = tx.onabort = fail;
+    }));
+  }
+
+  const putFile = (id, value) => run(['files'], 'readwrite', tx => tx.objectStore('files').put(value, id));
+
+  const media = {
+    async all() {
+      const metas = await run(['meta'], 'readonly', tx => tx.objectStore('meta').getAll());
+      return (metas || []).sort((a, b) => a.date - b.date);
+    },
+    // The file first, then its details, so a memory is never listed without its file.
+    async add(meta, file) {
+      try {
+        await putFile(meta.id, file);
+      } catch (e) {
+        if (e && e.name === 'QuotaExceededError') throw e;
+        // Some browsers cannot store the picked file itself, so store its bytes.
+        await putFile(meta.id, { buffer: await file.arrayBuffer(), type: file.type });
+      }
+      await run(['meta'], 'readwrite', tx => tx.objectStore('meta').put(meta));
+    },
+    async file(id) {
+      const value = await run(['files'], 'readonly', tx => tx.objectStore('files').get(id));
+      if (!value) return null;
+      // Not a property test: every Blob has methods such as bytes() and arrayBuffer().
+      return value instanceof Blob ? value : new Blob([value.buffer], { type: value.type });
+    },
+    remove(id) {
+      return run(['meta', 'files'], 'readwrite', tx => {
+        tx.objectStore('meta').delete(id);
+        tx.objectStore('files').delete(id);
+      });
+    }
+  };
+
+  return { KEY, DEFAULT_DREAM, PER_MINUTE, uid, load, fromBackup, media };
+})();

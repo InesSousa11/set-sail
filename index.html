@@ -4,8 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Set Sail</title>
-  <meta name="theme-color" content="#f4e9d0" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#14212c" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f9f2ee">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Set Sail">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -16,24 +15,28 @@
 <body>
   <main id="view"></main>
   <nav id="tabs" aria-label="Sections" hidden>
-    <button data-tab="quest">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
-      <span>Quest</span>
+    <button data-tab="today">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8l9 8v9a2 2 0 01-2 2H5a2 2 0 01-2-2z" fill="currentColor"/></svg>
+      Today
     </button>
-    <button data-tab="map">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
-      <span>Map</span>
+    <button data-tab="goals">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h2v20H5z" fill="currentColor"/><path d="M8 3h12l-3 4.5l3 4.5H8z" fill="currentColor"/></svg>
+      Goals
     </button>
-    <button data-tab="log">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2z"/><path d="M9 9h6M9 13h6"/></svg>
-      <span>Log</span>
+    <button data-tab="journal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6a2 2 0 01-2-2V5a2 2 0 012-2z" fill="currentColor"/><path d="M9 8h7M9 12h7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+      Journal
     </button>
-    <button data-tab="poster">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><circle cx="12" cy="11" r="3"/><path d="M8 7h8M8 17h8"/></svg>
-      <span>Poster</span>
+    <button data-tab="me">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5" fill="currentColor"/><path d="M3 22c0-6 4-9 9-9s9 3 9 9z" fill="currentColor"/></svg>
+      You
     </button>
   </nav>
-  <script src="quests.js"></script>
+  <div id="overlay" hidden></div>
+  <input id="picker" type="file" accept="video/*,image/*" hidden>
+  <script src="content.js"></script>
+  <script src="store.js"></script>
+  <script src="film.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

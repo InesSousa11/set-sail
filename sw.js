@@ -1,12 +1,18 @@
 // Lets the app open with no internet. Online it always fetches the newest files.
-const CACHE = 'set-sail-v1';
+const CACHE = 'set-sail-v2';
 const FILES = [
-  './', 'index.html', 'styles.css', 'quests.js', 'app.js', 'manifest.webmanifest',
-  'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'
+  './', 'index.html', 'styles.css', 'content.js', 'store.js', 'film.js', 'app.js', 'manifest.webmanifest',
+  'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
+  ...['beach', 'magic', 'piano', 'reading', 'walk', 'sewing', 'curious', 'summit', 'wallet'].map(n => `art/${n}.svg`),
+  ...[400, 500, 600, 700].map(w => `fonts/poppins-${w}.woff2`)
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', event => {
@@ -21,7 +27,8 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
   event.respondWith(
-    fetch(request)
+    // Ask the server whether each file changed, so an update never arrives half old and half new.
+    fetch(request.url, { cache: 'no-cache' })
       .then(response => {
         if (response.ok) {
           const copy = response.clone();

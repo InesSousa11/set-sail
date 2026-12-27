@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 440" preserveAspectRatio="xMidYMid slice">
+  <rect width="390" height="440" fill="#DFEBDD"/>
+  <circle cx="72" cy="86" r="24" fill="#F7D65A"/>
+  <g fill="#FFFFFF">
+    <path d="M116 150c-22 0-20-30 2-30 0-28 40-36 56-14 22-12 50 4 42 22 22 0 22 22 0 22z"/>
+    <path d="M290 100c-12 0-12-16 1-17 2-17 27-20 34-6 14-6 28 5 20 15 12 0 11 8 0 8z"/>
+  </g>
+  <g fill="none" stroke="#6A8576" stroke-width="2.4" stroke-linecap="round"><path d="M250 58q6-6 12 0q6-6 12 0"/><path d="M286 76q4-4 8 0q4-4 8 0"/></g>
+  <path d="M0 248c50-40 100-50 160-30s150-36 230-20v92H0z" fill="#8DB580"/>
+  <!-- houses -->
+  <g>
+    <path d="M18 214h50v62H18z" fill="#FFF8EF"/><path d="M12 216l31-26l31 26z" fill="#E4694C"/>
+    <path d="M68 232h44v44H68z" fill="#F5C36B"/><path d="M64 234l26-20l26 20z" fill="#C4553C"/>
+    <path d="M112 204h46v72h-46z" fill="#F4A98B"/><path d="M108 206h54v-10h-54z" fill="#C4553C"/>
+    <path d="M254 224h46v52h-46z" fill="#A9CFE0"/><path d="M249 226l28-24l28 24z" fill="#E4694C"/>
+    <path d="M300 196h52v80h-52z" fill="#FFF8EF"/><path d="M296 198h60v-10h-60z" fill="#E4694C"/>
+    <path d="M352 236h38v40h-38z" fill="#F5C36B"/>
+    <g fill="#4C6E8C"><path d="M28 228h11v13H28zM48 228h11v13H48zM37 254h13v22H37zM80 244h10v11H80zM96 244h10v11H96zM121 218h11v13h-11zM139 218h11v13h-11zM121 242h11v13h-11zM139 242h11v13h-11zM264 236h11v13h-11zM282 236h11v13h-11zM310 210h11v14h-11zM332 210h11v14h-11zM310 238h11v14h-11zM332 238h11v14h-11zM362 248h11v11h-11z"/></g>
+  </g>
+  <!-- palm -->
+  <path d="M216 276c-2-52 4-92 16-122" fill="none" stroke="#9A6A4A" stroke-width="9" stroke-linecap="round"/>
+  <g fill="#4F7D63">
+    <path d="M232 154c-26-22-50-16-60 2c20-6 42 0 60-2z"/><path d="M232 154c-12-34 6-52 28-52c-14 12-20 34-28 52z"/>
+    <path d="M232 154c18-28 46-28 58-12c-20-2-40 10-58 12z"/><path d="M232 154c30-4 46 16 44 36c-10-18-28-26-44-36z"/>
+    <path d="M232 154c-30 0-44 20-42 40c10-20 26-28 42-40z"/>
+  </g>
+  <!-- sea and railing -->
+  <rect y="276" width="390" height="48" fill="#6FB0CF"/>
+  <path d="M22 292h30M110 308h26M200 290h34M320 306h38" stroke="#E2F3F8" stroke-width="3" stroke-linecap="round"/>
+  <g stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"><path d="M0 298h390M0 316h390"/><path d="M14 296v32M54 296v32M94 296v32M134 296v32M174 296v32M214 296v32M254 296v32M294 296v32M334 296v32M374 296v32"/></g>
+  <!-- calcada promenade -->
+  <rect y="326" width="390" height="114" fill="#F2E7D8"/>
+  <g fill="none" stroke="#5C5670" stroke-width="9" opacity=".75">
+    <path d="M-20 350q26-16 52 0t52 0t52 0t52 0t52 0t52 0t52 0t52 0"/>
+    <path d="M-20 392q26-16 52 0t52 0t52 0t52 0t52 0t52 0t52 0t52 0"/>
+    <path d="M-20 434q26-16 52 0t52 0t52 0t52 0t52 0t52 0t52 0t52 0"/>
+  </g>
+  <ellipse cx="190" cy="412" rx="58" ry="9" fill="#3B3A5A" opacity=".25"/>
+  <!-- walker -->
+  <path d="M184 332l-14 42l-20 30" fill="none" stroke="#2F2E4A" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M194 332l20 40l6 34" fill="none" stroke="#3B3A5A" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M142 398l18 8l-6 10l-20-10z" fill="#24233A"/><path d="M212 404h16a9 9 0 0 1 10 10h-28z" fill="#2A2940"/>
+  <rect x="146" y="254" width="32" height="58" rx="14" fill="#F5B335"/>
+  <path d="M164 336c-6-36-4-76 24-82s36 22 30 82z" fill="#F26B4E"/>
+  <rect x="188" y="238" width="14" height="22" rx="6" fill="#E7A27D"/>
+  <circle cx="197" cy="226" r="24" fill="#F2B48F"/>
+  <path d="M172 232c-8-24 6-44 28-42c16 1 27 10 26 22c-12 2-24-3-29-8c-3 10-9 14-14 16c0 9 2 14 5 19c-7 2-13 0-16-7z" fill="#3B2B39"/>
+  <circle cx="208" cy="226" r="2.6" fill="#3B2B39"/><circle cx="205" cy="235" r="4.5" fill="#F59A87" opacity=".7"/>
+  <path d="M190 274l-18 34l-4 24" fill="none" stroke="#D9553B" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M202 274l22 28l24 8" fill="none" stroke="#FF8567" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="252" cy="311" r="7.5" fill="#F2B48F"/><circle cx="167" cy="336" r="7.5" fill="#E7A27D"/>
+  <!-- seagull -->
+  <g transform="translate(300 366)"><ellipse cx="20" cy="18" rx="20" ry="12" fill="#FFFFFF"/><circle cx="4" cy="6" r="9" fill="#FFFFFF"/><path d="M-4 6l-12 3l12 4z" fill="#F5B335"/><circle cx="2" cy="4" r="1.8" fill="#2A2940"/><path d="M16 12q20 0 30 10q-18 6-30-2z" fill="#A9B8C6"/><path d="M16 29v10M26 29v10" stroke="#F5B335" stroke-width="3" stroke-linecap="round"/></g>
+  <g fill="#E4A23C"><path d="M22 334c-14-14-12-34-2-46c14 12 14 32 2 46z"/></g><path d="M22 334v-30" stroke="#A96F1F" stroke-width="2"/>
+  <g fill="#4F7D63"><path d="M356 336c-8-18-2-36 12-46c8 18 2 36-12 46z"/></g>
+</svg>
