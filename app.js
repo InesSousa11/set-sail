@@ -1350,7 +1350,7 @@
         }
       });
     } else face = h('span', { class: 'b3-cover cover blank' }, h('b', {}, book.title), h('span', {}, book.author));
-    holder.append(h('span', { class: 'b3-spine' }), h('span', { class: 'b3-pages' }), h('span', { class: 'b3-ribbon' }), face);
+    holder.append(h('span', { class: 'b3-spine' }), face, h('span', { class: 'b3-fold' }), h('span', { class: 'b3-pages' }), h('span', { class: 'b3-ribbon' }));
     return holder;
   }
 
@@ -1487,7 +1487,6 @@
   }
 
   function nookPage(goal, page) {
-    const reading = state.reading && findBook(state.reading.bookId);
     const read = state.books.filter(b => b.status === 'read').length;
     const count = state.passages.length;
     const minutes = minutesOf(goalSessions('reading'));
@@ -1521,7 +1520,6 @@
           'aria-pressed': String((page.shelf || 'all') === shelf.id),
           onclick: () => { page.shelf = shelf.id; page.query = ''; page.strip = document.querySelector('.shelf-picks').scrollLeft; render(); }
         }, shelfIcon(shelf.id), shelf.id !== 'all' && shelf.books.length > 0 && h('i', { class: 'count' }, shelf.books.length), h('span', {}, shelf.label)))),
-        reading && h('button', { class: 'cta', onclick: () => readBook(reading) }, `Back to ${reading.title}`),
         body,
 
         h('div', { class: 'lib-more' },
