@@ -490,7 +490,7 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .lib .lib-search input { flex: 1; min-width: 0; min-height: 48px; margin: 0; padding: 0 20px; border: 0; border-radius: 24px; background: #f0e3dc; font: inherit; font-size: 16px; color: var(--ink); -webkit-appearance: none; appearance: none; }
 .search-go { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: var(--cta); color: #fff; box-shadow: 0 8px 16px rgba(216, 99, 42, .3); }
 .search-go svg { width: 22px; height: 22px; }
-.shelf-picks { display: flex; gap: 10px; overflow-x: auto; margin: 0 -20px; padding: 6px 20px 2px; scrollbar-width: none; }
+.shelf-picks { display: flex; justify-content: space-around; gap: 10px; overflow-x: auto; margin: 0 -20px; padding: 6px 20px 2px; scrollbar-width: none; }
 .shelf-picks::-webkit-scrollbar, .book-row::-webkit-scrollbar { display: none; }
 .shelf-pick { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 56px; padding: 0; border: 0; background: none; font-size: 11.5px; font-weight: 500; color: var(--soft); white-space: nowrap; }
 .shelf-art { width: 46px; height: 56px; }
@@ -541,8 +541,6 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .now-info .progress span { display: block; }
 .empty-shelf { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .empty-shelf .cta, .empty-shelf .ghost { align-self: stretch; }
-.lib-more { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-.lib-more details.card > .path-row, .lib-more details.card > .ghost, .lib-more details.card > .cta, .lib-more details.card > p, .lib-more details.card > .grid, .lib-more details.card > .then-now { margin-top: 8px; }
 .lib .quote { background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .09); }
 .sheet.nook { display: flex; flex-direction: column; gap: 16px; }
 .sheet.nook > .center { display: flex; justify-content: center; align-self: center; }
