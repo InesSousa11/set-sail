@@ -1900,18 +1900,53 @@
         book.pages > 0 && [bar(book.page / book.pages), h('span', { class: 'soft small' }, `Page ${book.page} of ${book.pages}`)]));
   }
 
-  /* ---------- your shelf: scroll, and every story you have read steps off it ---------- */
+  /* ---------- your shelf: the stories you have read ---------- */
 
   const surname = author => (author.trim().split(/\s+/).pop() || '').toLowerCase();
 
-  // The spine wears the colour of the cover's edge, once the cover has been looked at.
+  // A spine should look like its own book: the cover's background, and its lettering colour.
+  const spineLooks = new Map();
+  function spineLook(image) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 72;
+    const pen = canvas.getContext('2d', { willReadFrequently: true });
+    pen.drawImage(image, 0, 0, 48, 72);
+    const data = pen.getImageData(0, 0, 48, 72).data;
+    const shades = new Map();
+    for (let i = 0; i < data.length; i += 4) {
+      const key = `${data[i] >> 5},${data[i + 1] >> 5},${data[i + 2] >> 5}`;
+      const shade = shades.get(key) || { n: 0, sum: [0, 0, 0] };
+      shade.n++;
+      for (let c = 0; c < 3; c++) shade.sum[c] += data[i + c];
+      shades.set(key, shade);
+    }
+    const all = [...shades.values()].map(s => ({ n: s.n, rgb: s.sum.map(v => v / s.n) }));
+    const light = rgb => (rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) / 255;
+    const rich = rgb => (Math.max(...rgb) - Math.min(...rgb)) / (Math.max(...rgb) || 1);
+    const ground = all.reduce((best, s) => (s.n > best.n ? s : best)).rgb;
+    const dark = light(ground) < 0.5;
+    // the lettering: the colourful shades that stand out most from the background, so gold stays gold
+    const standing = all.filter(s => (dark ? light(s.rgb) > 0.5 : light(s.rgb) < 0.45) && rich(s.rgb) > 0.25);
+    const weight = s => s.n * rich(s.rgb) * (dark ? light(s.rgb) : 1 - light(s.rgb));
+    const total = standing.reduce((sum, s) => sum + weight(s), 0);
+    const ink = total ? [0, 1, 2].map(c => standing.reduce((sum, s) => sum + s.rgb[c] * weight(s), 0) / total) : dark ? [247, 240, 228] : [33, 26, 20];
+    const css = rgb => `rgb(${rgb.map(Math.round).join(',')})`;
+    return { ground: css(ground), ink: css(ink), by: dark ? '#f6f1e8' : '#211a14' };
+  }
+
   function paintSpine(node, book) {
-    node.style.setProperty('--spine', tints.get(book.cover) || colourOf(book));
-    if (!book.cover || tints.has(book.cover)) return;
+    const wear = look => {
+      node.style.setProperty('--spine', look.ground);
+      node.style.setProperty('--ink', look.ink);
+      node.style.setProperty('--by', look.by);
+    };
+    wear(spineLooks.get(book.cover) || { ground: colourOf(book), ink: '#fdf6e8', by: '#fdf6e8' });
+    if (!book.cover || spineLooks.has(book.cover)) return;
     const image = new Image();
     image.onload = () => {
-      tints.set(book.cover, tintFrom(image));
-      node.style.setProperty('--spine', tints.get(book.cover));
+      spineLooks.set(book.cover, spineLook(image));
+      wear(spineLooks.get(book.cover));
     };
     image.src = book.cover;
   }
@@ -1925,58 +1960,40 @@
       const line = passagesOf(b.id)[0];
       return {
         id: b.id, title: b.title, author: b.author, cover: b.cover, pages: b.pages,
-        number: read.filter(x => x.author === b.author && x.added <= b.added).length, // its place among that author's
         stars: b.rating === -1 ? 'Hated it' : b.rating ? '★'.repeat(b.rating) : '',
-        kind: b.genre ? GENRES[b.genre] : '',
-        line: line ? `“${line.text.length > 110 ? `${line.text.slice(0, 107)}…` : line.text}”` : '',
+        line: line ? `“${line.text.length > 90 ? `${line.text.slice(0, 87)}…` : line.text}”` : '',
         lineColour: line && line.colour ? POSTITS[line.colour] : ''
       };
     });
   }
 
-  function shelfPage(page) {
+  // The Read shelf under Book Island's own top buttons. `holder` is what scrolls.
+  function shelfScene(holder, page) {
     const books = shelfBooks();
-    const holder = h('div', { class: 'bs' });
-    afterRender.push(() => Bookshelf.mount(holder, books, {
-      title: 'My magical corner',
-      subtitle: books.length
-        ? `${books.length} ${books.length === 1 ? 'story' : 'stories'} I have lived in.`
-        : 'Your first finished story will stand here.',
+    const look = state.corner.look || 1;
+    const byStars = state.corner.by === 'stars';
+    const again = () => { page.y = 0; lastRoute = ''; save(); render(); };
+    const scene = h('div', { class: 'bs-scene' },
+      h('div', { class: 'bs-top' },
+        h('h2', {}, 'Read'),
+        books.length > 1 && h('button', {
+          type: 'button', class: 'bs-sort', 'aria-label': `Arranged by ${byStars ? 'stars' : 'author'}. Press to arrange by ${byStars ? 'author' : 'stars'}`,
+          onclick: () => { state.corner.by = byStars ? 'author' : 'stars'; again(); }
+        }, byStars ? 'By stars' : 'By author'),
+        // while you are choosing a look
+        h('span', { class: 'bs-looks', role: 'group', 'aria-label': 'Choose a look' }, 'Look', [1, 2, 3].map(n => h('button', {
+          type: 'button', 'aria-pressed': String(n === look), 'aria-label': `Look ${n}`,
+          onclick: () => { state.corner.look = n; again(); }
+        }, n)))),
+      !books.length && h('p', { class: 'soft bs-none' }, 'Your first finished story will stand here.'));
+    afterRender.push(() => Bookshelf.mount({
+      holder, scene, books, look,
       paint: (node, b) => paintSpine(node, findBook(b.id)),
       open: id => push({ name: 'book', id }),
       onScroll: y => { page.y = y; },
       y: page.y
     }));
-
-    const lines = state.passages.filter(p => books.some(b => b.id === p.bookId)).slice(0, 8);
-    const waiting = state.books.filter(b => b.status === 'want');
-    const order = state.corner.by === 'stars';
-
-    return [
-      h('header', { class: 'bs-head' },
-        h('button', { class: 'bs-pill round-pill', 'aria-label': 'Back', onclick: pop }, svg('<path d="M15 4l-8 8l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>')),
-        h('b', { class: 'bs-pill bs-name' }, 'My shelf'),
-        h('span', { class: 'bs-gap' }),
-        books.length > 1 && h('button', {
-          class: 'bs-pill', 'aria-label': `Arranged by ${order ? 'stars' : 'author'}. Press to arrange by ${order ? 'author' : 'stars'}`,
-          onclick: () => { state.corner.by = order ? 'author' : 'stars'; page.y = 0; lastRoute = ''; save(); render(); }
-        }, order ? 'By stars' : 'By author'),
-        h('span', { class: 'bs-pill bs-count' }, 'Books', h('i', {}, books.length))),
-      holder,
-      // what comes after the last book, scrolling up beneath it
-      (lines.length > 0 || waiting.length > 0) && h('section', { class: 'bs-after' },
-        lines.length > 0 && [
-          h('p', { class: 'bs-kicker' }, 'From these stories'),
-          h('h2', {}, 'Lines I keep'),
-          lines.map(p => h('button', { class: 'bs-quote', style: `--postit:${POSTITS[p.colour] || '#cbb894'}`, onclick: () => push({ name: 'book', id: p.bookId }) },
-            h('span', {}, p.text), h('small', {}, findBook(p.bookId).title)))
-        ],
-        waiting.length > 0 && [
-          h('p', { class: 'bs-kicker' }, 'Waiting for you'),
-          h('h2', {}, 'Where to next?'),
-          waiting.map(b => h('button', { class: 'bs-next', onclick: () => push({ name: 'book', id: b.id }) }, h('b', {}, b.title), h('small', {}, b.author)))
-        ])
-    ];
+    return scene;
   }
 
   function libraryBody(page) {
@@ -2015,18 +2032,23 @@
     const count = state.passages.length;
     const minutes = minutesOf(goalSessions('reading'));
     const body = h('div', { class: 'lib-body' });
-    const draw = () => body.replaceChildren(...[libraryBody(page)].flat(Infinity).filter(Boolean));
-    draw();
+    const holder = h('div', { class: 'bs-wrap' });
+    const draw = () => {
+      const onShelf = page.shelf === 'read' && !(page.query || '').trim();
+      holder.className = `bs-wrap${onShelf ? ` on-shelf look-${state.corner.look || 1}` : ''}`;
+      holder.style.height = '';
+      if (!onShelf) window.scrollTo(0, 0);
+      body.replaceChildren(...[onShelf ? shelfScene(holder, page) : libraryBody(page)].flat(Infinity).filter(Boolean));
+    };
 
     const search = h('input', { type: 'search', placeholder: 'Search your books', 'aria-label': 'Search your books', enterkeyhint: 'search' });
     search.value = page.query || '';
     // typing only redraws the shelves, so the keyboard stays open
-    search.addEventListener('input', () => { page.query = search.value; draw(); });
+    search.addEventListener('input', () => { page.query = search.value; draw(); afterRender.splice(0).forEach(run => run()); });
     search.addEventListener('focus', () => { page.typing = true; });
     search.addEventListener('blur', () => { page.typing = false; });
 
-    return [
-      h('div', { class: 'lib' },
+    const lib = h('div', { class: 'lib' },
         h('header', { class: 'lib-top' },
           backButton(),
           h('div', { class: 'lib-name' },
@@ -2042,16 +2064,20 @@
           class: `shelf-pick${shelf.books.length ? '' : ' none'}`, 'data-shelf': shelf.id,
           'aria-pressed': String((page.shelf || 'reading') === shelf.id),
           onclick: () => {
-            if (shelf.id === 'read') { push({ name: 'shelf' }); return; }
             page.shelf = shelf.id;
             page.query = '';
+            page.y = 0;
+            lastRoute = '';
             render();
           }
         }, shelfIcon(shelf.id), shelf.books.length > 0 && h('i', { class: 'count' }, shelf.books.length), h('span', {}, shelf.label)))),
         // only ever seen if the island had been put away
         state.paused[goal.id] && h('button', { class: 'link center', onclick: () => { delete state.paused[goal.id]; save(); render(); } }, 'Bring this island back'),
-        body)
-    ];
+        body);
+    // the scroll stays where it was unless the shelf is showing
+    holder.append(lib);
+    draw();
+    return [holder];
   }
 
   /* ---------- post-its: what to hunt for while you read ---------- */
@@ -2438,7 +2464,7 @@
         flagSection(book, page),
         h('button', {
           class: 'cta',
-          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading' }, { name: 'shelf' }]; render(); }
+          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading', shelf: 'read' }]; lastRoute = ''; render(); }
         }, 'Put it on my shelf'))
     ];
   }
@@ -2680,7 +2706,7 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, shelf: shelfPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
+    read: readPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {
@@ -2710,7 +2736,6 @@
       if (b.dataset.tab === nav.tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
-    document.documentElement.classList.toggle('shelf-snap', Boolean(page && page.name === 'shelf'));
     window.scrollTo(0, moved ? 0 : scroll);
     lastRoute = route;
     if (page && page.name === 'goal' && page.id === 'reading') fillCovers();
