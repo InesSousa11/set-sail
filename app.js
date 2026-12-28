@@ -327,30 +327,27 @@
     watercolour: ['painting made', 'paintings made'], explore: ['place seen', 'places seen'], curiosity: ['topic explored', 'topics explored']
   };
   function proud(goal) {
+    const badges = badgesOf(goal.id).filter(earned).length;
+    if (badges) return `${badges} ${badges === 1 ? 'badge' : 'badges'}`;
     if (goal.id === 'reading') {
       const read = state.books.filter(b => b.status === 'read').length;
       if (read) return `${read} ${read === 1 ? 'book' : 'books'} read`;
-      return currentBook() ? `Reading ${currentBook().title}` : 'Your first book awaits';
+      return currentBook() ? `Reading ${currentBook().title}` : '';
     }
     const got = itemsOf(goal.id).filter(i => i.status === 'done').length;
     if (got) return `${got} ${(PRIDE[goal.id] || ['thing done', 'things done'])[got === 1 ? 0 : 1]}`;
     const now = doing(goal.id)[0];
     if (now) return `Working on ${now.name}`;
     const minutes = minutesOf(goalSessions(goal.id));
-    return minutes ? `${duration(minutes)} so far` : 'Just beginning';
+    return minutes ? `${duration(minutes)} so far` : '';
   }
 
   // One of the things that make you who you are.
   function meCard(goal, open) {
-    const art = !goal.icon && ART[goal.art];
-    return h('button', {
-      class: `me-card${art && art.dark ? ' dark' : ''}${art ? '' : ' own'}`,
-      style: art ? `background:linear-gradient(${art.sky} 55%, ${art.floor} 55%)` : '',
-      onclick: open
-    },
-      art ? h('img', { class: 'me-art', src: `art/${goal.art}.svg`, alt: '', style: `object-position:${art.focus}` }) : goalPicture(goal, 'me-icon'),
+    return h('button', { class: 'me-card', onclick: open },
+      badge(goal, 'me-icon'),
       h('b', { class: 'me-name' }, goal.name),
-      h('span', { class: 'me-proud' }, proud(goal)));
+      proud(goal) && h('span', { class: 'me-proud' }, proud(goal)));
   }
 
   function todayTab() {
@@ -407,6 +404,18 @@
       if (mood === 'restless') return { say: `Put the phone down and give ${now.title} fifteen minutes.`, label: 'Read now', go: fire(now) };
       if (mood === 'creative') return { say: `Read ${now.title} and keep one line you love.`, label: 'Read now', go: fire(now) };
       return { say: `Pick up ${now.title} for ten pages.`, label: 'Open it', go: open(now) };
+    }
+
+    if (VOYAGES[goal.id]) {
+      const [stage, invent, groove] = VOYAGES[goal.id];
+      if (mood === 'tired') return { say: 'Just play something you love, with no aim at all.', label: 'Start the clock', go: clock() };
+      const begun = [stage, invent, groove].find(v => v.steps.some(s => state.ticks[s.id]) && v.steps.some(s => !state.ticks[s.id]));
+      const wish = { restless: stage, creative: invent, curious: groove }[mood] || begun || stage;
+      const voyage = [wish, stage, invent, groove].find(v => v.steps.some(s => !state.ticks[s.id]));
+      if (voyage) {
+        const step = voyage.steps.find(s => !state.ticks[s.id]);
+        return { say: `${voyage.name}: ${step.name.charAt(0).toLowerCase()}${step.name.slice(1)}.`, label: 'Show me how', go: to({ name: 'voyage', goalId: goal.id, id: voyage.id }) };
+      }
     }
 
     const thing = kitOf(goal.id).thing;
@@ -472,6 +481,242 @@
           h('h2', {}, 'These would suit you now'),
           h('div', { class: 'me-grid picks' }, picks.map(goal => meCard(goal, () => push({ name: 'feel', id: goal.id, mood: page.mood }))))
         ])
+    ];
+  }
+
+  /* ---------- voyages: the way to a big aim, its badges and its adventures ---------- */
+
+  const STEP_REWARD = 500000;
+  const BADGE_REWARD = 5000000;
+  const voyagesOf = goalId => VOYAGES[goalId] || [];
+  const tasksOf = voyageId => state.tasks.filter(t => t.voyage === voyageId);
+  const earned = badge => badge.needs.every(id => state.ticks[id]);
+  const badgesOf = goalId => BADGES.filter(b => b.goalId === goalId);
+
+  const medal = badge => svg(`<path d="M13 2h9l5 16h-9z" fill="${earned(badge) ? '#e4664e' : '#d8cfc9'}"/><path d="M35 2h-9l-5 16h9z" fill="${earned(badge) ? '#f5a742' : '#e3dbd5'}"/><circle cx="24" cy="31" r="15" fill="${earned(badge) ? badge.colour : '#d8cfc9'}"/><circle cx="24" cy="31" r="11" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2"/><path d="M24 23.5l2.3 4.7l5.2.8l-3.8 3.6l.9 5.2l-4.6-2.5l-4.6 2.5l.9-5.2l-3.8-3.6l5.2-.8z" fill="#fff"/>`, '0 0 48 48', 'medal');
+
+  const badgeRow = list => h('div', { class: 'badges' }, list.map(badge => h('figure', { class: earned(badge) ? '' : 'locked', title: badge.about },
+    medal(badge), h('figcaption', {}, badge.name))));
+
+  const stepLink = link => h('a', { class: 'step-link', href: link.url, target: '_blank', rel: 'noopener noreferrer' },
+    h('i', { 'aria-hidden': 'true' }, link.video ? '▶' : '↗'), h('span', {}, link.label));
+
+  // Ticking (or unticking) keeps the journal and the bounty in step, and notices new badges.
+  function mark(goalId, id, name, done, change) {
+    const before = badgesOf(goalId).filter(earned); // which you had before this tick
+    change();
+    const note = (questId, story) => {
+      state.sessions.unshift({ id: Store.uid(), date: Date.now(), goalId, questId, title: story, story, minutes: 0, note: '', feeling: '' });
+    };
+    const forget = questId => { state.sessions = state.sessions.filter(s => s.questId !== questId); };
+    if (done) {
+      state.bounty += STEP_REWARD;
+      note(`step:${id}`, `Done: ${name}.`);
+    } else {
+      state.bounty = Math.max(0, state.bounty - STEP_REWARD);
+      forget(`step:${id}`);
+    }
+    const after = badgesOf(goalId).filter(earned);
+    before.filter(b => !after.includes(b)).forEach(b => { state.bounty = Math.max(0, state.bounty - BADGE_REWARD); forget(`badge:${b.id}`); });
+    const won = after.filter(b => !before.includes(b));
+    won.forEach(b => { state.bounty += BADGE_REWARD; note(`badge:${b.id}`, `You earned “${b.name}”.`); });
+    save();
+    // a first is worth remembering
+    if (won.length) push({ name: 'moment', goalId, badge: won[0].id });
+    else render();
+  }
+
+  function voyageCards(goal) {
+    const list = voyagesOf(goal.id);
+    return list.length > 0 && [
+      h('h2', {}, 'Where I am going'),
+      list.map(v => {
+        const own = tasksOf(v.id);
+        const done = v.steps.filter(s => state.ticks[s.id]).length + own.filter(t => t.done).length;
+        const total = v.steps.length + own.length;
+        const next = v.steps.find(s => !state.ticks[s.id]);
+        return h('button', { class: 'voyage-card', style: `--voyage:${v.colour}`, onclick: () => push({ name: 'voyage', goalId: goal.id, id: v.id }) },
+          h('b', {}, v.name),
+          h('span', { class: 'soft small' }, v.aim),
+          bar(done / total),
+          h('span', { class: 'small' }, next ? `Next: ${next.name}` : 'All done. What a voyage.'));
+      }),
+      badgeRow(badgesOf(goal.id))
+    ];
+  }
+
+  function voyagePage(page) {
+    const goal = findGoal(page.goalId);
+    const voyage = voyagesOf(page.goalId).find(v => v.id === page.id);
+    if (!goal || !voyage) { nav.stack = []; return todayTab(); }
+    const own = tasksOf(voyage.id);
+    const next = voyage.steps.find(s => !state.ticks[s.id]);
+    page.open = page.open === undefined ? (next ? next.id : '') : page.open;
+    const done = voyage.steps.filter(s => state.ticks[s.id]).length + own.filter(t => t.done).length;
+
+    const box = (checked, name, flip) => h('button', { class: `tick-box${checked ? ' on' : ''}`, role: 'checkbox', 'aria-checked': String(checked), 'aria-label': `${checked ? 'Done' : 'Mark as done'}: ${name}`, onclick: flip }, checked ? '✓' : '');
+    const unless = name => !confirm(`Untick “${name}”?`);
+
+    const stepRow = step => {
+      const checked = Boolean(state.ticks[step.id]);
+      const open = page.open === step.id;
+      return h('div', { class: `step${checked ? ' done' : ''}`, 'data-step': step.id },
+        box(checked, step.name, () => {
+          if (checked && unless(step.name)) return;
+          page.open = undefined;
+          mark(goal.id, step.id, step.name, !checked, () => { if (checked) delete state.ticks[step.id]; else state.ticks[step.id] = Date.now(); });
+        }),
+        h('div', { class: 'step-body' },
+          h('button', { class: 'plain step-name', 'aria-expanded': String(open), onclick: () => { page.open = open ? '' : step.id; render(); } }, step.name),
+          open && [h('p', {}, step.how), (step.links || []).map(stepLink)]));
+    };
+
+    const name = h('input', { type: 'text', maxlength: 100, placeholder: 'A task of your own', 'aria-label': 'A task of your own' });
+    return [
+      pageHead(voyage.name),
+      h('div', { class: 'pad voyage', style: `--voyage:${voyage.colour}` },
+        h('p', { class: 'soft' }, voyage.aim),
+        bar(done / (voyage.steps.length + own.length)),
+        voyage.steps.map(stepRow),
+        own.map(task => h('div', { class: `step${task.done ? ' done' : ''}` },
+          box(Boolean(task.done), task.name, () => {
+            if (task.done && unless(task.name)) return;
+            const done = !task.done;
+            mark(goal.id, task.id, task.name, done, () => { task.done = done ? Date.now() : 0; });
+          }),
+          h('div', { class: 'step-body' }, h('span', { class: 'step-name' }, task.name),
+            h('button', {
+              class: 'link',
+              onclick: () => {
+                if (!confirm(`Remove “${task.name}”?`)) return;
+                state.tasks = state.tasks.filter(t => t.id !== task.id);
+                save();
+                render();
+              }
+            }, 'Remove')))),
+        h('form', {
+          class: 'add-own',
+          onsubmit: e => {
+            e.preventDefault();
+            if (!name.value.trim()) { name.focus(); return; }
+            state.tasks.push({ id: `t_${Store.uid()}`, voyage: voyage.id, name: name.value.trim(), added: Date.now(), done: 0 });
+            save();
+            render();
+          }
+        }, name, h('button', { type: 'submit', class: 'ghost' }, 'Add')),
+        badgeRow(badgesOf(goal.id).filter(b => b.needs.some(id => voyage.steps.some(s => s.id === id)))))
+    ];
+  }
+
+  /* ---------- adventures: the moments worth keeping ---------- */
+
+  const momentsOf = goalId => state.moments.filter(m => m.goalId === goalId).sort((a, b) => b.date - a.date);
+  const mediaOf = momentId => memories.filter(m => m.momentId === momentId);
+  const momentLine = m => [m.where, m.who && `with ${m.who}`, Film.niceDate(m.date)].filter(Boolean).join(' · ');
+
+  function polaroid(moment) {
+    const picture = mediaOf(moment.id)[0];
+    const goal = findGoal(moment.goalId);
+    return h('button', { class: 'polaroid', onclick: () => push({ name: 'adventure', id: moment.id }) },
+      h('span', { class: 'polaroid-picture' }, picture && picture.thumb ? h('img', { class: 'polaroid-photo', src: picture.thumb, alt: '' }) : goal && badge(goal, 'polaroid-icon')),
+      h('b', {}, moment.title),
+      h('span', { class: 'soft small' }, momentLine(moment)));
+  }
+
+  function adventures(goal) {
+    const list = momentsOf(goal.id);
+    return [
+      h('h2', {}, 'My adventures'),
+      !list.length && h('p', { class: 'soft' }, 'The day something happens worth telling, keep it here.'),
+      list.length > 0 && h('div', { class: 'polaroids' }, list.map(polaroid)),
+      h('button', { class: 'ghost wide', onclick: () => push({ name: 'moment', goalId: goal.id }) }, '+ Keep an adventure')
+    ];
+  }
+
+  function momentPage(page) {
+    const goal = findGoal(page.goalId);
+    if (!goal) { nav.stack = []; return todayTab(); }
+    const won = BADGES.find(b => b.id === page.badge);
+    page.values = page.values || { title: won ? won.name : '', where: '', who: '', felt: '' };
+    const field = (key, el) => {
+      el.value = page.values[key];
+      el.addEventListener('input', () => { page.values[key] = el.value; });
+      return el;
+    };
+    const title = field('title', h('input', { type: 'text', maxlength: 80 }));
+    const pick = () => {
+      picker.onchange = () => {
+        const file = picker.files[0];
+        picker.value = '';
+        if (!file || !/^(video|image)\//.test(file.type)) return;
+        page.file = file;
+        render();
+      };
+      picker.click();
+    };
+    const button = h('button', { type: 'submit', class: 'cta' }, 'Keep this adventure');
+    return [
+      pageHead('An adventure'),
+      h('form', {
+        class: 'pad',
+        onsubmit: async e => {
+          e.preventDefault();
+          if (!title.value.trim()) { title.focus(); return; }
+          button.disabled = true;
+          const { where, who, felt } = page.values;
+          const moment = { id: Store.uid(), goalId: goal.id, badge: page.badge || '', title: title.value.trim(), where: where.trim(), who: who.trim(), felt: felt.trim(), date: Date.now() };
+          if (page.file) {
+            const url = URL.createObjectURL(page.file);
+            const type = page.file.type.startsWith('video/') ? 'video' : 'photo';
+            const meta = { id: Store.uid(), goalId: goal.id, sessionId: '', itemId: '', momentId: moment.id, date: moment.date, type, caption: moment.title, size: page.file.size, thumb: await makeThumb(url, type) };
+            URL.revokeObjectURL(url);
+            try {
+              await Store.media.add(meta, page.file);
+              memories = memories.concat(meta).sort((a, b) => a.date - b.date);
+            } catch (err) {
+              alert('There was not enough room for the video. The adventure is kept without it.');
+            }
+          }
+          state.moments.push(moment);
+          save();
+          if (nav.stack.at(-1) === page) pop();
+        }
+      },
+        won && h('div', { class: 'won' }, medal(won), h('h2', {}, `You earned “${won.name}”!`), h('p', { class: 'soft' }, won.about)),
+        h('label', {}, 'What happened?', title),
+        h('button', { type: 'button', class: 'ghost wide', onclick: pick }, page.file ? 'Change the video or photo' : '+ Add a video or photo'),
+        page.file && h('p', { class: 'soft small' }, `Ready: ${page.file.name}`),
+        h('label', {}, 'Where were you? (optional)', field('where', h('input', { type: 'text', maxlength: 80 }))),
+        h('label', {}, 'Who was there? (optional)', field('who', h('input', { type: 'text', maxlength: 80 }))),
+        h('label', {}, 'How did it feel? (optional)', field('felt', h('textarea', { maxlength: 2000 }))),
+        button,
+        h('button', { type: 'button', class: 'link center', onclick: pop }, 'Not now'))
+    ];
+  }
+
+  function adventurePage(page) {
+    const moment = state.moments.find(m => m.id === page.id);
+    if (!moment) { nav.stack.pop(); return nav.stack.length ? PAGES[nav.stack.at(-1).name](nav.stack.at(-1)) : journalTab(); }
+    const won = BADGES.find(b => b.id === moment.badge);
+    const media = mediaOf(moment.id);
+    return [
+      pageHead('An adventure'),
+      h('div', { class: 'pad' },
+        h('div', { class: 'polaroid big' },
+          media.length > 0 && h('div', { class: 'grid' }, media.map(thumb)),
+          h('h2', {}, moment.title),
+          h('p', { class: 'soft' }, momentLine(moment)),
+          moment.felt && h('p', {}, moment.felt),
+          won && h('div', { class: 'badges' }, h('figure', {}, medal(won), h('figcaption', {}, won.name)))),
+        h('button', {
+          class: 'link center',
+          onclick: () => {
+            if (!confirm('Delete this adventure? Its video stays in your memories.')) return;
+            state.moments = state.moments.filter(m => m.id !== moment.id);
+            save();
+            pop();
+          }
+        }, 'Delete'))
     ];
   }
 
@@ -1135,6 +1380,8 @@
           : h('p', { class: 'dream' }, `“${goal.dream}” `,
             h('button', { class: 'link', onclick: () => { page.editing = true; render(); } }, 'Edit')),
 
+        voyageCards(goal),
+        adventures(goal),
         board(goal),
         facts && h('div', { class: 'row' },
           next && h('button', { class: 'ghost', onclick: () => push({ name: 'quest', id: next.id }) }, 'Tell me a fact'),
@@ -1145,10 +1392,11 @@
           bar(rank.share),
           h('p', { class: 'soft small' }, rank.next ? `${duration(rank.left)} to ${rank.next}` : 'You reached the top rank.')),
 
-        filmSection(goal),
+        // where adventures already hold the videos, the film waits until there is one
+        (!VOYAGES[goal.id] || goalMemories(goal.id).length > 0) && filmSection(goal),
 
         // Lessons written in advance stay out of the way unless you look for them.
-        !facts && goal.lessons.length > 0 && h('details', { class: 'card', open: page.ideas, ontoggle: e => { page.ideas = e.target.open; } },
+        !facts && !VOYAGES[goal.id] && goal.lessons.length > 0 && h('details', { class: 'card', open: page.ideas, ontoggle: e => { page.ideas = e.target.open; } },
           h('summary', {}, 'Ideas, if you want them'),
           goal.lessons.map((l, i) => pathRow(goal, l, state.done[l.id] ? '✓' : i + 1, state.done[l.id] ? 'done' : '')),
           goal.practice.map(p => pathRow(goal, p, '↻', '')),
@@ -1926,11 +2174,13 @@
   function journalTab() {
     // Quests you finished, and memories you added on their own.
     const entries = state.sessions.map(s => ({ date: s.date, session: s }))
-      .concat(memories.filter(m => !m.sessionId).map(m => ({ date: m.date, memory: m })))
+      .concat(memories.filter(m => !m.sessionId && !m.momentId).map(m => ({ date: m.date, memory: m })))
+      .concat(state.moments.map(m => ({ date: m.date, moment: m })))
       .sort((a, b) => b.date - a.date);
     const shown = nav.shown || 20;
 
     const row = entry => {
+      if (entry.moment) return polaroid(entry.moment);
       const s = entry.session;
       const memory = entry.memory || memories.find(m => m.sessionId === s.id);
       const goal = findGoal(s ? s.goalId : memory.goalId);
@@ -2094,6 +2344,7 @@
           h('p', { class: 'bounty' }, `${money(state.bounty)} doubloons`),
           h('p', { class: 'dream' }, `“${p.dream}”`),
           h('p', { class: 'soft small' }, `${quests} ${quests === 1 ? 'adventure' : 'adventures'} so far`)),
+        BADGES.some(earned) && h('div', { class: 'card' }, h('b', {}, 'Badges'), badgeRow(BADGES.filter(earned))),
         h('div', { class: 'row' },
           h('button', { class: 'ghost', onclick: setPhoto }, p.photo ? 'Change photo' : 'Add photo'),
           h('button', { class: 'ghost', onclick: () => push({ name: 'edit' }) }, 'Edit details')),
@@ -2137,7 +2388,7 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, feel: feelPage, help: helpPage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
+    read: readPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, feel: feelPage, help: helpPage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {

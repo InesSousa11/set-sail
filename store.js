@@ -11,7 +11,7 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null,
+    v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [],
     sessions: [], facts: [], books: [], passages: [], reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
@@ -62,6 +62,16 @@ const Store = (() => {
     data.paused = pick(raw.paused, Boolean);
     data.done = pick(raw.done, v => (Number(v) > 0 ? Number(v) : 0));
     data.skipped = pick(raw.skipped, Boolean);
+    // steps ticked on the way to a big aim, tasks of your own, and adventures
+    data.ticks = pick(raw.ticks, v => (Number(v) > 0 ? Number(v) : 0));
+    data.tasks = list(raw.tasks).filter(t => text(t.name, 100) && safeKey(text(t.voyage, 40))).map(t => ({
+      id: safeKey(text(t.id, 60)) ? text(t.id, 60) : uid(), voyage: text(t.voyage, 40), name: text(t.name, 100),
+      added: Number(t.added) || Date.now(), done: Number(t.done) || 0
+    }));
+    data.moments = list(raw.moments).filter(m => text(m.title, 80)).map(m => ({
+      id: safeKey(text(m.id, 40)) ? text(m.id, 40) : uid(), goalId: text(m.goalId, 40), badge: text(m.badge, 40), title: text(m.title, 80),
+      where: text(m.where, 80), who: text(m.who, 80), felt: text(m.felt), date: Number(m.date) || Date.now()
+    }));
     // Which ready-made goals are yours. Null until you have been asked.
     data.mine = Array.isArray(raw.mine) ? raw.mine.filter(id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(KIT, id)) : null;
     data.items = list(raw.items).filter(i => text(i.name, 80) && safeKey(text(i.goalId, 40))).map(i => ({

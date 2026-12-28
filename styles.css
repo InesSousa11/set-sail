@@ -540,15 +540,6 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 /* ---------- home: this is me ---------- */
 .my-dream { margin: 0; padding: 4px 22px 0; font-style: italic; color: var(--soft); font-size: 13.5px; overflow-wrap: anywhere; }
 .me-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 18px; }
-.me-card { position: relative; display: block; min-width: 0; height: 156px; padding: 0; border: 0; border-radius: 26px; overflow: hidden; background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .14); text-align: left; }
-.me-card .me-art { position: absolute; left: 0; bottom: 0; width: 100%; height: 118px; object-fit: cover; }
-.me-card.own { background: linear-gradient(#ffe4d1 68%, #f9dfae 68%); }
-.me-card img.me-icon { position: absolute; left: 50%; top: 40px; width: 78px; height: 78px; margin-left: -39px; object-fit: contain; }
-.me-name { position: absolute; left: 14px; right: 10px; top: 10px; font-size: 18px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.me-card.dark .me-name { color: #fff; }
-.me-proud { position: absolute; left: 9px; bottom: 9px; max-width: calc(100% - 18px); padding: 3px 10px; border-radius: 12px; background: rgba(255, 250, 247, .95); font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.me-card.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 2px dashed #e2b9a2; background: transparent; box-shadow: none; color: #b4521f; }
-.me-card.add i { font-style: normal; font-size: 34px; line-height: 1; }
 .help-choose { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; margin: 16px 18px 0; padding: 8px 18px; border: 0; border-radius: 18px; background: var(--peach); font-size: 13.5px; font-weight: 600; text-align: left; }
 .help-choose b { font-size: 20px; }
 .feel h2 { font-size: 16px; }
@@ -557,4 +548,44 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .nudge p { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .pad .me-grid { padding: 0; }
 .sheet.feel { display: flex; flex-direction: column; gap: 14px; }
+
+/* home: calm pictures */
+.me-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 134px; padding: 10px; border: 0; border-radius: 26px; background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .1); text-align: center; }
+.me-card .me-icon { width: 58px; height: 58px; object-fit: contain; }
+.me-name { max-width: 100%; font-size: 16px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me-proud { max-width: 100%; font-size: 11.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me-card.add { border: 2px dashed #e2b9a2; background: transparent; box-shadow: none; color: #b4521f; }
+.me-card.add i { font-style: normal; font-size: 34px; line-height: 1; }
+
+/* voyages, badges and adventures */
+.voyage-card { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 16px 14px 18px; border: 0; border-left: 7px solid var(--voyage); border-radius: 20px; background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .09); text-align: left; }
+.voyage-card b { font-size: 16px; }
+.voyage-card .progress { display: block; width: 100%; }
+.voyage-card .progress span, .voyage .progress span { background: var(--voyage); }
+.voyage-card .progress span { display: block; }
+.voyage .progress { flex: none; }
+.step { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 20px; background: #fff; }
+.step.done .step-name { color: var(--soft); text-decoration: line-through; }
+.tick-box { flex: none; width: 32px; height: 32px; padding: 0; border: 2.5px solid var(--voyage); border-radius: 16px; background: none; color: #fff; font-size: 17px; font-weight: 700; line-height: 1; }
+.tick-box.on { background: var(--voyage); }
+.step-body { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.step-name { min-height: 32px; font-weight: 600; text-align: left; overflow-wrap: anywhere; display: flex; align-items: center; }
+.step-body p { font-size: 14px; }
+.step-link { display: flex; align-items: center; gap: 10px; align-self: stretch; min-height: 44px; padding: 8px 14px; border-radius: 16px; background: #ffeee0; color: var(--accent); font-size: 12.5px; font-weight: 600; text-decoration: none; }
+.step-link i { flex: none; font-style: normal; }
+.badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.badges figure { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; margin: 0; text-align: center; }
+.badges figcaption { font-size: 11px; font-weight: 600; line-height: 1.25; }
+.badges figure.locked figcaption { color: #a99d96; }
+.medal { width: 52px; height: 52px; }
+.won { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.won .medal { width: 96px; height: 96px; }
+.polaroids { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.polaroid { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 8px 12px; border: 0; border-radius: 8px; background: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .16); text-align: left; }
+.polaroid-picture { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; overflow: hidden; border-radius: 4px; background: #ffeee0; }
+.polaroid-photo { width: 100%; height: 100%; object-fit: cover; }
+.polaroid-icon { width: 56px; height: 56px; object-fit: contain; }
+.polaroid > b { font-size: 13.5px; overflow-wrap: anywhere; }
+.polaroid .soft { overflow-wrap: anywhere; }
+.polaroid.big { gap: 10px; padding: 16px; }
 

@@ -18,6 +18,7 @@ the originals in Photos.
 ## The files
 - `content.js`: the ready-made goals, their optional ideas and the facts.
   Keep each `id` as it is: progress is remembered by it.
+- `voyages.js`: the step-by-step ways to a big aim, their sources and their badges.
 - `app.js`: the screens. `store.js`: saving. `film.js`: your memory films.
 - `map.js`: the sea map. `covers.js`: book covers from Open Library.
 - `icons.js` and `icons/`: a picture for any goal, from open emoji sets (see `icons/NOTICE.txt`).
