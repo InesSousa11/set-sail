@@ -11,7 +11,7 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {},
+    v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
     sessions: [], facts: [], books: [], passages: [], reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
@@ -109,6 +109,7 @@ const Store = (() => {
       by: /^\d{4}-\d{2}-\d{2}$/.test(b.by) ? b.by : '', borrowed: Boolean(b.borrowed), returned: Boolean(b.returned),
       thoughts: text(b.thoughts), cover: typeof b.cover === 'string' && b.cover.startsWith('data:image/') ? b.cover : '',
       added: Number(b.added) || Date.now(), finished: Number(b.finished) || 0, tried: Boolean(b.tried),
+      genre: Object.prototype.hasOwnProperty.call(GENRES, b.genre) ? b.genre : '', genreTried: Boolean(b.genreTried),
       rating: [-1, 1, 2, 3, 4, 5].includes(b.rating) ? b.rating : 0 // -1 is "hated it"
     }));
     data.passages = list(raw.passages).filter(p => text(p.text)).map(p => ({
@@ -116,6 +117,8 @@ const Store = (() => {
       page: Math.max(0, Number(p.page) || 0), date: Number(p.date) || Date.now(),
       colour: Object.prototype.hasOwnProperty.call(POSTITS, p.colour) ? p.colour : ''
     }));
+    // how your corner is arranged and the little things you put on its shelves
+    if (isObj(raw.corner)) data.corner = { by: raw.corner.by === 'stars' ? 'stars' : 'author', decor: pick(raw.corner.decor, v => text(v, 20)) };
     data.keys = pick(raw.keys, v => {
       const key = list(v).filter(k => Object.prototype.hasOwnProperty.call(POSTITS, k.c) && text(k.name, 40))
         .map(k => ({ c: k.c, name: text(k.name, 40), look: text(k.look, 160) })).slice(0, 7);

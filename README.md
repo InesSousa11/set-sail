@@ -10,7 +10,7 @@ Open the address in **Safari**, tap **Share**, then **Add to Home Screen**.
 
 ## Your data
 Your goals, boards, journal, books, videos and photos stay on your phone and are not uploaded.
-To find a book cover, its title and author are looked up on openlibrary.org.
+To find a book's cover and the kind of story it is, its title and author are looked up on openlibrary.org.
 A video link you save is only opened when you tap it.
 The backup (in **You**) holds your goals, boards, journal and books, not the videos, so keep
 the originals in Photos.
@@ -22,7 +22,7 @@ the originals in Photos.
 - `app.js`: the screens. `store.js`: saving. `film.js`: your memory films.
 - `map.js`: the sea map. `covers.js`: book covers from Open Library.
 - `icons.js` and `icons/`: a picture for any goal, from open emoji sets (see `icons/NOTICE.txt`).
-- `art/`: the drawings.
+- `corner.js`: the drawings on your bookshelf. `art/`: the other drawings.
 
 Changes pushed to the `main` branch go live within a few minutes.
 Keep the same address, or the app would start empty.

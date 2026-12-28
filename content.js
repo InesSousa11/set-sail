@@ -37,15 +37,22 @@ const STARTERS = [
   ['Languages', 'globe with meridians', 'mind'], ['Running', 'person running', 'movement'], ['Swimming', 'person swimming', 'movement'], ['Gardening', 'potted plant', 'hands']
 ];
 
-// Post-it colours, and what each can mean when you hunt for lines. A book can have its own key.
-const POSTITS = { yellow: '#ffe069', pink: '#ffa9c8', orange: '#ffb26b', green: '#b4e07f', blue: '#9ecdf5', purple: '#cdb5f2', red: '#ff958b' };
+// Post-it flags, in the bright colours and the order of a flag holder. A book can have its own meanings.
+const POSTITS = { pink: '#ff4d8f', yellow: '#e6ee2e', green: '#5ecf3a', blue: '#3a95d3', orange: '#ff7b2c', purple: '#a98ce0', red: '#f26a5c' };
+const FLAGS = ['pink', 'yellow', 'green', 'blue', 'orange']; // purple and red only show if a key uses them
 const DEFAULT_KEY = [
-  ['yellow', 'Wise', 'A line you want to carry with you.'],
   ['pink', 'Swoon', 'Love and longing: what you wish would happen to you.'],
-  ['orange', 'Made me laugh', 'Banter, wit, a perfect comeback.'],
+  ['yellow', 'Wise', 'A line you want to carry with you.'],
+  ['green', 'Beautiful words', 'A sentence so good you read it twice.'],
   ['blue', 'Broke my heart', 'Loss and tenderness: the lines that ache.'],
-  ['green', 'Beautiful words', 'A sentence so good you read it twice.']
+  ['orange', 'Made me laugh', 'Banter, wit, a perfect comeback.']
 ];
+
+// What kind of story a book is: it decides how its shelf is decorated.
+const GENRES = {
+  fantasy: 'Fantasy', romance: 'Romance', dystopia: 'Dystopia', scifi: 'Science fiction', classic: 'Classic',
+  mystery: 'Mystery and crime', horror: 'Horror', historical: 'Historical', poetry: 'Poetry', nonfiction: 'Non-fiction'
+};
 
 const GOALS = [
   {

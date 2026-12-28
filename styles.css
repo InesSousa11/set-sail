@@ -396,9 +396,6 @@ textarea.list { min-height: 220px; font-size: 14px; }
 .rating .hated { min-height: 40px; margin-left: 10px; padding: 0 14px; border-radius: 20px; border: 1.5px solid var(--line); background: var(--card); font-size: 13px; font-weight: 600; }
 .rating .hated[aria-pressed="true"] { background: #8d3b33; border-color: #8d3b33; color: #fff; }
 
-.quote { margin: 0; padding: 14px 16px 6px; border-radius: 16px; background: #f6ead8; color: #3a261c; }
-.quote p { font-size: 17px; font-style: italic; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.quote footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: #7a5f4c; }
 .passage-form, .book-form { display: flex; flex-direction: column; gap: 12px; }
 .book-form { margin-top: 12px; }
 .book-name { font-size: 19px; text-align: center; }
@@ -466,7 +463,7 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .search-go { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: var(--cta); color: #fff; box-shadow: 0 8px 16px rgba(216, 99, 42, .3); }
 .search-go svg { width: 22px; height: 22px; }
 .shelf-picks { display: flex; justify-content: space-around; gap: 10px; overflow-x: auto; margin: 0 -20px; padding: 6px 20px 2px; scrollbar-width: none; }
-.shelf-picks::-webkit-scrollbar, .book-row::-webkit-scrollbar { display: none; }
+.shelf-picks::-webkit-scrollbar { display: none; }
 .shelf-pick { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 56px; padding: 0; border: 0; background: none; font-size: 11.5px; font-weight: 500; color: var(--soft); white-space: nowrap; }
 .shelf-art { width: 46px; height: 56px; }
 .shelf-pick[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
@@ -482,7 +479,6 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .view-all { padding: 0 14px; font-size: 12.5px; font-weight: 600; }
 .arrow { display: grid; place-items: center; width: 36px; padding: 0; }
 .arrow svg { width: 17px; height: 17px; }
-.book-row { display: flex; gap: 18px; overflow-x: auto; margin: 0 -20px; padding: 2px 20px 8px; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 20px; }
 .book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; justify-items: center; }
 .book-card { flex: none; display: flex; flex-direction: column; gap: 2px; width: 142px; padding: 0; border: 0; background: none; text-align: left; scroll-snap-align: start; }
 .book-card .b3 { margin-bottom: 8px; }
@@ -516,7 +512,6 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .now-info .progress span { display: block; }
 .empty-shelf { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .empty-shelf .cta, .empty-shelf .ghost { align-self: stretch; }
-.lib .quote { background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .09); }
 .sheet.nook { display: flex; flex-direction: column; gap: 16px; }
 .sheet.nook > .center { display: flex; justify-content: center; align-self: center; }
 
@@ -530,12 +525,6 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .book-view .link.center { min-height: 30px; }
 .book-heading { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
 .book-heading h2 { margin: 0; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
-.lines { display: flex; gap: 12px; overflow-x: auto; margin: 0 -22px; padding: 2px 22px 10px; scroll-snap-type: x mandatory; scroll-padding: 0 22px; scrollbar-width: none; }
-.lines::-webkit-scrollbar { display: none; }
-.lines .quote { flex: none; width: 84%; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: space-between; }
-.lines .quote:only-child { width: 100%; }
-.book-view .quote { background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .09); }
-.quote p { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
 
 /* ---------- home: this is me ---------- */
 
@@ -589,15 +578,67 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .nudge-row > i { flex: none; font-style: normal; font-size: 22px; color: var(--accent); }
 
 /* post-its */
-.hunt { display: flex; flex-direction: column; gap: 8px; }
-.hunt-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 16px; background: #fff; }
-.hunt-row > span { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; }
-.hunt-row small { font-size: 12px; color: var(--soft); line-height: 1.35; }
 .postit { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 3px 3px 9px 3px; background: var(--postit); box-shadow: 0 2px 4px rgba(90, 60, 30, .25); }
-.hunt.brief { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; text-align: left; }
-.hunt.brief .hunt-row { gap: 8px; padding: 0; background: none; }
-.hunt.brief .postit { width: 20px; height: 20px; }
 .postit-pick { display: flex; flex-wrap: wrap; gap: 8px; }
 .postit-pick button { min-height: 36px; padding: 0 12px; border: 2px solid transparent; border-radius: 4px 4px 12px 4px; background: var(--postit); font-size: 12.5px; font-weight: 600; }
 .postit-pick button[aria-pressed="true"] { border-color: var(--ink); }
-.lib .quote.tabbed, .book-view .quote.tabbed, .quote.tabbed { border-top: 12px solid var(--postit); }
+
+/* your post-it flags, as they sit in their holder */
+.flags { display: flex; justify-content: space-between; gap: 6px; padding: 14px 12px 10px; border-radius: 18px; background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 1.5px #fff, 0 6px 16px rgba(120, 70, 40, .12); }
+.flag { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; }
+.flag i { display: flex; align-items: flex-end; justify-content: center; width: 30px; height: 76px; border-radius: 3px; background: var(--postit); box-shadow: 0 2px 4px rgba(0, 0, 0, .14); transition: transform .18s ease; }
+.flag i em { margin-bottom: 6px; min-width: 20px; height: 20px; border-radius: 10px; background: rgba(255, 255, 255, .9); font: 700 11px/20px Poppins, sans-serif; color: var(--ink); }
+.flag span { min-height: 28px; font-size: 10.5px; font-weight: 600; line-height: 1.3; color: var(--soft); text-align: center; overflow-wrap: anywhere; }
+.flag[aria-pressed="true"] i { transform: translateY(-9px); box-shadow: 0 8px 12px rgba(0, 0, 0, .2); }
+.flag[aria-pressed="true"] span { color: var(--ink); }
+.plain-flag i { background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); }
+.flag-lines { display: flex; flex-direction: column; gap: 10px; }
+.passage { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 16px 12px; border: 0; border-left: 10px solid var(--postit, #e9e2dc); border-radius: 6px 18px 18px 6px; background: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .1); text-align: left; }
+.passage-text { font: italic 17px/1.55 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.passage small { font-size: 11.5px; color: var(--soft); }
+.postit { flex: none; width: 24px; height: 40px; border-radius: 3px; background: var(--postit); box-shadow: 0 2px 4px rgba(0, 0, 0, .14); }
+.edit-book { flex: none; margin-left: auto; }
+.edit-book svg { width: 22px; height: 22px; }
+.genres { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -6px; }
+.genres button { min-height: 38px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 19px; background: var(--card); font-size: 13px; font-weight: 600; }
+.genres button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.meanings { display: flex; flex-direction: column; gap: 10px; }
+.meaning { display: flex; align-items: flex-start; gap: 12px; }
+.meaning > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.meaning input[type="text"] { margin: 0; min-height: 40px; }
+.meaning input + input { font-size: 13px; }
+
+/* the magical corner */
+.order { display: flex; gap: 6px; flex: none; }
+.order button { min-height: 32px; padding: 0 11px; border: 0; border-radius: 16px; background: #fff; font-size: 12px; font-weight: 600; box-shadow: 0 3px 8px rgba(120, 70, 40, .1); }
+.order button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.corner { position: relative; margin: 0 -8px; padding: 30px 10px 14px; border-radius: 28px; background: repeating-linear-gradient(90deg, #f6e4d2 0 22px, #f3dfcb 22px 44px); box-shadow: inset 0 0 40px rgba(190, 120, 60, .18); }
+.corner-lights { position: absolute; top: 2px; left: 6px; right: 6px; width: calc(100% - 12px); height: 40px; }
+.bulb { animation: twinkle 2.6s ease-in-out infinite; }
+.bulb.late { animation-delay: -1.3s; }
+@keyframes twinkle { 50% { opacity: .08; } }
+.corner-cat { display: block; width: 78px; height: 40px; margin: 4px 0 -3px 26px; position: relative; z-index: 1; }
+.bookcase { padding: 10px 9px 4px; border-radius: 16px 16px 8px 8px; background: linear-gradient(90deg, #a96f3e, #c68a51 18%, #b97d47 82%, #9c6537); box-shadow: 0 14px 24px rgba(100, 60, 25, .3); }
+.plank { display: flex; align-items: flex-end; gap: 8px; min-height: 196px; margin-bottom: 6px; padding: 10px 8px 26px; border-radius: 6px; background: linear-gradient(#6f4526, #8a5a33 30%, #8a5a33); box-shadow: inset 0 8px 14px rgba(0, 0, 0, .28); position: relative; }
+.plank::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 22px; border-radius: 0 0 6px 6px; background: linear-gradient(#d79c60, #b57a45); }
+.group { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 108px; z-index: 1; }
+.spines { display: flex; align-items: flex-end; gap: 3px; }
+.spine { position: relative; display: flex; align-items: center; justify-content: center; padding: 8px 0; border: 0; border-radius: 5px 5px 2px 2px; background: var(--spine); box-shadow: inset 4px 0 6px -3px rgba(255, 255, 255, .45), inset -5px 0 8px -4px rgba(0, 0, 0, .45), 1px 0 3px rgba(0, 0, 0, .3); color: #fff; transition: transform .22s ease; overflow: hidden; }
+.spine span { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 12.5px/1.2 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: .3px; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.spine span.long { white-space: normal; max-width: 100%; font-size: 10.5px; line-height: 1.1; }
+.spine .gold { position: absolute; top: 4px; left: 0; right: 0; font-style: normal; font-size: 12px; color: #ffd66b; text-align: center; }
+.spine:has(.gold) { padding-top: 22px; }
+.spine.pulled, .face-out.pulled { transform: translateY(-16px) scale(1.04); }
+.plaque { position: absolute; left: 0; bottom: -22px; max-width: 100%; padding: 1px 8px; border-radius: 4px; background: linear-gradient(#f4dc9a, #d9b25c); box-shadow: 0 1px 2px rgba(0, 0, 0, .35); font-size: 10px; font-weight: 700; color: #4b3414; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ornaments { display: flex; align-items: flex-end; gap: 6px; margin-left: auto; z-index: 1; }
+.ornament { padding: 0; border: 0; background: none; line-height: 0; }
+.ornament-art { width: 48px; height: 56px; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .3)); }
+.favourites { min-height: 150px; gap: 10px; padding-bottom: 22px; padding-top: 22px; overflow-x: auto; scrollbar-width: none; }
+.favourites .face-out { flex: none; }
+.favourites::-webkit-scrollbar { display: none; }
+.face-out { z-index: 1; width: 70px; height: 105px; padding: 0; border: 0; border-radius: 3px 6px 6px 3px; overflow: hidden; background: var(--spine); box-shadow: -3px 0 0 var(--spine), 0 4px 8px rgba(0, 0, 0, .35); transition: transform .22s ease; }
+.face-out img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.face-out span { display: block; padding: 8px 6px; font-size: 10px; font-weight: 600; color: #fff; }
+.waiting-shelf { z-index: 1; align-self: center; max-width: 160px; margin: 0; font-size: 13px; font-weight: 600; color: #ffeedd; }
+@media (prefers-reduced-motion: reduce) { .bulb { animation: none; } }
+
