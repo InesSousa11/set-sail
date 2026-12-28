@@ -1337,6 +1337,7 @@
     const goal = findGoal(page.id);
     if (!goal) { nav.stack.pop(); return mapTab(); }
     if (goal.id === 'reading') return nookPage(goal, page);
+    if (goal.id === 'magic') return magicPage(goal);
     const minutes = minutesOf(goalSessions(goal.id));
     const rank = level(minutes);
     const next = nextLesson(goal);
@@ -1417,6 +1418,133 @@
     delete state.paused[goal.id];
     save();
     pop();
+  }
+
+  /* ---------- magic: every trick has two videos, the performance and the explanation ---------- */
+
+  const ROLES = [['perform', 'The performance'], ['explain', 'The explanation']];
+  const clipOf = (item, role) => memories.filter(m => m.itemId === item.id && m.role === role).at(-1);
+
+  // Keeps a video as one of a trick's two. With both in, the trick counts as learned.
+  async function keepClip(item, role, file) {
+    const url = URL.createObjectURL(file);
+    const type = file.type.startsWith('video/') ? 'video' : 'photo';
+    const meta = {
+      id: Store.uid(), goalId: item.goalId, sessionId: '', itemId: item.id, momentId: '', role, date: Date.now(), type,
+      caption: `${item.name}: ${ROLES.find(r => r[0] === role)[1].toLowerCase()}`, size: file.size, thumb: await makeThumb(url, type)
+    };
+    URL.revokeObjectURL(url);
+    await Store.media.add(meta, file);
+    memories = memories.concat(meta).sort((a, b) => a.date - b.date);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  }
+
+  function chooseVideo(done) {
+    picker.accept = 'video/*';
+    picker.onchange = () => {
+      const file = picker.files[0];
+      picker.value = '';
+      picker.accept = 'video/*,image/*';
+      if (file && /^(video|image)\//.test(file.type)) done(file);
+    };
+    picker.click();
+  }
+
+  function videoSlot(item, role, label) {
+    const clip = clipOf(item, role);
+    const add = () => chooseVideo(async file => {
+      try {
+        await keepClip(item, role, file);
+      } catch (e) {
+        alert('There was not enough room to keep this. Try a shorter video.');
+        return;
+      }
+      if (item.status !== 'done' && ROLES.every(([r]) => clipOf(item, r))) setStatus(item, 'done');
+      else render();
+    });
+    return h('div', { class: 'slot' },
+      clip
+        ? h('button', { class: 'clip', 'aria-label': `Play ${label.toLowerCase()} of ${item.name}`, onclick: () => viewMemory(clip) },
+          clip.thumb && h('img', { src: clip.thumb, alt: '' }), h('span', { class: 'thumb-play' }, playIcon()))
+        : h('button', { class: 'clip empty', 'aria-label': `Add ${label.toLowerCase()} of ${item.name}`, onclick: add },
+          h('b', { 'aria-hidden': 'true' }, '+'), h('span', {}, 'Record or choose')),
+      h('small', {}, label));
+  }
+
+  const trickCard = item => h('article', { class: 'trick' },
+    h('button', { class: 'plain trick-name', onclick: () => push({ name: 'item', id: item.id }) }, h('h2', {}, item.name), h('span', { 'aria-hidden': 'true' }, '›')),
+    h('div', { class: 'duo' }, ROLES.map(([role, label]) => videoSlot(item, role, label))));
+
+  function magicPage(goal) {
+    const items = itemsOf(goal.id);
+    const known = items.filter(i => i.status === 'done').sort((a, b) => b.done - a.done);
+    const learning = items.filter(i => i.status !== 'done').sort((a, b) => b.added - a.added);
+    const add = h('button', { class: 'cta', onclick: () => push({ name: 'trick', goalId: goal.id }) }, '+ Add a trick');
+    return [
+      pageHead('Magic'),
+      h('div', { class: 'pad tricks' },
+        !items.length && h('p', { class: 'soft' }, 'Add your first trick: its name, a video of you doing it, and one of you explaining it.'),
+        known.map(trickCard),
+        learning.length > 0 && [h('h2', { class: 'still' }, 'Still learning'), learning.map(trickCard)],
+        add,
+        momentsOf(goal.id).length > 0 && adventures(goal),
+        h('div', { class: 'between foot' },
+          h('button', {
+            class: 'link',
+            onclick: () => {
+              if (state.paused[goal.id]) delete state.paused[goal.id]; else state.paused[goal.id] = true;
+              save();
+              render();
+            }
+          }, state.paused[goal.id] ? 'Bring this goal back' : 'Put this goal away'),
+          h('button', { class: 'link', onclick: () => removeGoal(goal) }, 'Not my goal')))
+    ];
+  }
+
+  // A new trick: its name and, if you have them already, the two videos.
+  function trickPage(page) {
+    const goal = findGoal(page.goalId);
+    if (!goal) { nav.stack = []; return todayTab(); }
+    page.files = page.files || {};
+    page.values = page.values || { name: '', from: '' };
+    const field = (key, el) => {
+      el.value = page.values[key];
+      el.addEventListener('input', () => { page.values[key] = el.value; });
+      return el;
+    };
+    const name = field('name', h('input', { type: 'text', maxlength: 80, placeholder: 'French drop' }));
+    const button = h('button', { type: 'submit', class: 'cta' }, 'Keep this trick');
+    return [
+      pageHead('New trick'),
+      h('form', {
+        class: 'pad',
+        onsubmit: async e => {
+          e.preventDefault();
+          if (!name.value.trim()) { name.focus(); return; }
+          if (page.busy) return;
+          page.busy = true;
+          button.textContent = 'Keeping it…';
+          const item = { id: Store.uid(), goalId: goal.id, name: name.value.trim(), from: page.values.from.trim(), note: '', status: 'doing', added: Date.now(), done: 0 };
+          state.items.push(item);
+          save();
+          try {
+            for (const [role] of ROLES) if (page.files[role]) await keepClip(item, role, page.files[role]);
+          } catch (err) {
+            alert('There was not enough room for a video. The trick is kept; add it again with a shorter clip.');
+          }
+          nav.stack.pop();
+          if (ROLES.every(([role]) => clipOf(item, role))) setStatus(item, 'done');
+          else render();
+        }
+      },
+        h('label', {}, 'Which trick?', name),
+        ROLES.map(([role, label]) => h('button', {
+          type: 'button', class: `ghost wide pick-clip${page.files[role] ? ' picked' : ''}`,
+          onclick: () => chooseVideo(file => { page.files[role] = file; render(); })
+        }, page.files[role] ? `✓ ${label}: ${page.files[role].name}` : `+ ${label} (video)`)),
+        h('label', {}, 'Where did you learn it? (optional)', field('from', h('input', { type: 'text', maxlength: 500, autocapitalize: 'off', placeholder: 'A video link, or a few words' }))),
+        button)
+    ];
   }
 
   /* ---------- a new goal, in a few seconds ---------- */
@@ -1772,139 +1900,82 @@
         book.pages > 0 && [bar(book.page / book.pages), h('span', { class: 'soft small' }, `Page ${book.page} of ${book.pages}`)]));
   }
 
-  /* ---------- the magical corner: everything you have read, on a shelf of your own ---------- */
+  /* ---------- your shelf: scroll, and every story you have read steps off it ---------- */
 
-  const RATED = [[5, 'Loved'], [4, 'Really liked'], [3, 'Good'], [2, 'Not for me'], [1, 'A struggle'], [-1, 'Hated it'], [0, 'Not rated yet']];
-  const SHELF_WIDTH = 300;
-  const GROUP = 108; // room enough for a name plaque under a single book
-
-  const hashOf = text => Math.floor(chance(text) * 1000);
-  const spineWidth = book => Math.round(30 + Math.min(900, book.pages || 320) / 900 * 22);
-  const spineHeight = book => 132 + (hashOf(book.title) % 28);
   const surname = author => (author.trim().split(/\s+/).pop() || '').toLowerCase();
 
   // The spine wears the colour of the cover's edge, once the cover has been looked at.
-  function paintSpine(el, book) {
-    el.style.setProperty('--spine', tints.get(book.cover) || colourOf(book));
+  function paintSpine(node, book) {
+    node.style.setProperty('--spine', tints.get(book.cover) || colourOf(book));
     if (!book.cover || tints.has(book.cover)) return;
     const image = new Image();
     image.onload = () => {
       tints.set(book.cover, tintFrom(image));
-      el.style.setProperty('--spine', tints.get(book.cover));
+      node.style.setProperty('--spine', tints.get(book.cover));
     };
     image.src = book.cover;
   }
 
-  // Press a book and it slides out before it opens.
-  function takeDown(el, book) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { openBook(book); return; }
-    el.classList.add('pulled');
-    setTimeout(() => { if (el.isConnected) openBook(book); }, 260);
-  }
-
-  function spine(book) {
-    const el = h('button', {
-      type: 'button', class: 'spine', 'aria-label': `${book.title}, ${book.author}`,
-      style: `width:${spineWidth(book)}px;height:${spineHeight(book)}px`, onclick: () => takeDown(el, book)
-    }, book.rating === 5 && h('i', { class: 'gold', 'aria-label': 'five stars' }, '★'), h('span', { class: book.title.length > 15 ? 'long' : '' }, book.title));
-    paintSpine(el, book);
-    return el;
-  }
-
-  function faceOut(book) {
-    const el = h('button', { type: 'button', class: 'face-out', 'aria-label': `${book.title}, a favourite`, onclick: () => takeDown(el, book) },
-      book.cover ? h('img', { src: book.cover, alt: `Cover of ${book.title}` }) : h('span', {}, book.title));
-    paintSpine(el, book);
-    return el;
-  }
-
-  // A little object on a shelf. Press it to put another there.
-  function ornament(slot, usual) {
-    const names = Object.keys(Corner.DECOR);
-    const now = Object.prototype.hasOwnProperty.call(Corner.DECOR, state.corner.decor[slot]) ? state.corner.decor[slot] : usual;
-    return h('button', {
-      type: 'button', class: 'ornament', 'data-decor': now, 'aria-label': `A ${now} on your shelf. Press to change it`,
-      onclick: () => {
-        state.corner.decor[slot] = names[(names.indexOf(now) + 1) % names.length];
-        save();
-        render();
-      }
-    }, svg(Corner.DECOR[now], '0 0 60 70', 'ornament-art'));
-  }
-
-  // Groups of books (one author, or one rating) set side by side until a shelf is full.
-  function shelvesOf(groups) {
-    const rows = [];
-    let row = [];
-    let used = 0;
-    groups.forEach(group => {
-      let part = [];
-      let width = 0;
-      const place = () => {
-        const space = Math.max(GROUP, width);
-        if (row.length && used + space > SHELF_WIDTH - 56) { rows.push(row); row = []; used = 0; }
-        row.push({ label: group.label, books: part });
-        used += space + 8;
-        part = [];
-        width = 0;
-      };
-      group.books.forEach(book => {
-        if (part.length && width + spineWidth(book) > SHELF_WIDTH - 60) place();
-        part.push(book);
-        width += spineWidth(book) + 3;
-      });
-      if (part.length) place();
-    });
-    if (row.length) rows.push(row);
-    return rows;
-  }
-
-  function cornerShelf(page) {
+  function shelfBooks() {
     const read = state.books.filter(b => b.status === 'read');
-    const by = state.corner.by;
-    const loved = read.filter(b => b.rating === 5);
-    const groups = by === 'stars'
-      ? RATED.map(([value, label]) => ({ label: value > 0 ? '★'.repeat(value) : label, books: read.filter(b => b.rating === value) })).filter(g => g.books.length)
-      : [...new Set(read.map(b => b.author.trim() || 'Unknown'))].sort((a, b) => surname(a).localeCompare(surname(b)))
-        .map(author => ({ label: author, books: read.filter(b => (b.author.trim() || 'Unknown') === author).sort((a, b) => a.added - b.added) }));
+    const byAuthor = (a, b) => surname(a.author).localeCompare(surname(b.author)) || a.added - b.added;
+    const stars = b => (b.rating === -1 ? -1 : b.rating || 0);
+    read.sort(state.corner.by === 'stars' ? (a, b) => stars(b) - stars(a) || byAuthor(a, b) : byAuthor);
+    return read.map(b => {
+      const line = passagesOf(b.id)[0];
+      return {
+        id: b.id, title: b.title, author: b.author, cover: b.cover, pages: b.pages,
+        number: read.filter(x => x.author === b.author && x.added <= b.added).length, // its place among that author's
+        stars: b.rating === -1 ? 'Hated it' : b.rating ? '★'.repeat(b.rating) : '',
+        kind: b.genre ? GENRES[b.genre] : '',
+        line: line ? `“${line.text.length > 110 ? `${line.text.slice(0, 107)}…` : line.text}”` : '',
+        lineColour: line && line.colour ? POSTITS[line.colour] : ''
+      };
+    });
+  }
 
-    // what mostly lives on a shelf decides what is placed beside it
-    const kindOf = books => {
-      const count = {};
-      books.forEach(b => { if (b.genre) count[b.genre] = (count[b.genre] || 0) + 1; });
-      return Object.keys(count).sort((a, b) => count[b] - count[a])[0] || '';
-    };
-    const plank = (row, index) => {
-      const books = row.flatMap(g => g.books);
-      const things = Corner.BY_GENRE[kindOf(books)];
-      const slot = Store.slug(`${by} ${row.map(g => g.label).join(' ')} ${index}`) || `shelf-${index}`;
-      const taken = row.reduce((sum, g) => sum + Math.max(GROUP, g.books.reduce((w, b) => w + spineWidth(b) + 3, 0)) + 8, 0);
-      return h('div', { class: 'plank' },
-        row.map(g => h('div', { class: 'group' },
-          h('div', { class: 'spines' }, g.books.map(spine)),
-          h('span', { class: 'plaque' }, g.label))),
-        h('div', { class: 'ornaments' },
-          ornament(`${slot}-a`, things[0]),
-          taken < SHELF_WIDTH - 118 && ornament(`${slot}-b`, things[1])));
-    };
+  function shelfPage(page) {
+    const books = shelfBooks();
+    const holder = h('div', { class: 'bs' });
+    afterRender.push(() => Bookshelf.mount(holder, books, {
+      title: 'My magical corner',
+      subtitle: books.length
+        ? `${books.length} ${books.length === 1 ? 'story' : 'stories'} I have lived in.`
+        : 'Your first finished story will stand here.',
+      paint: (node, b) => paintSpine(node, findBook(b.id)),
+      open: id => push({ name: 'book', id }),
+      onScroll: y => { page.y = y; },
+      y: page.y
+    }));
 
-    const order = (value, label) => h('button', {
-      type: 'button', 'aria-pressed': String(by === value),
-      onclick: () => { state.corner.by = value; save(); render(); }
-    }, label);
+    const lines = state.passages.filter(p => books.some(b => b.id === p.bookId)).slice(0, 8);
+    const waiting = state.books.filter(b => b.status === 'want');
+    const order = state.corner.by === 'stars';
 
     return [
-      h('div', { class: 'lib-head' }, h('h2', {}, 'My magical corner'),
-        read.length > 1 && h('div', { class: 'order', role: 'group', 'aria-label': 'Arrange' }, order('author', 'By author'), order('stars', 'By stars'))),
-      h('div', { class: 'corner' },
-        fromText(Corner.lights()),
-        fromText(Corner.CAT),
-        h('div', { class: 'bookcase' },
-          loved.length > 0 && h('div', { class: 'plank favourites' }, loved.map(faceOut), h('div', { class: 'ornaments' }, ornament('favourites', 'lantern'))),
-          shelvesOf(groups).map(plank),
-          !read.length && h('div', { class: 'plank' },
-            h('p', { class: 'waiting-shelf' }, 'Your first finished story will stand here.'),
-            h('div', { class: 'ornaments' }, ornament('empty-a', 'candle'), ornament('empty-b', 'plant')))))
+      h('header', { class: 'bs-head' },
+        h('button', { class: 'bs-pill round-pill', 'aria-label': 'Back', onclick: pop }, svg('<path d="M15 4l-8 8l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>')),
+        h('b', { class: 'bs-pill bs-name' }, 'My shelf'),
+        h('span', { class: 'bs-gap' }),
+        books.length > 1 && h('button', {
+          class: 'bs-pill', 'aria-label': `Arranged by ${order ? 'stars' : 'author'}. Press to arrange by ${order ? 'author' : 'stars'}`,
+          onclick: () => { state.corner.by = order ? 'author' : 'stars'; page.y = 0; lastRoute = ''; save(); render(); }
+        }, order ? 'By stars' : 'By author'),
+        h('span', { class: 'bs-pill bs-count' }, 'Books', h('i', {}, books.length))),
+      holder,
+      // what comes after the last book, scrolling up beneath it
+      (lines.length > 0 || waiting.length > 0) && h('section', { class: 'bs-after' },
+        lines.length > 0 && [
+          h('p', { class: 'bs-kicker' }, 'From these stories'),
+          h('h2', {}, 'Lines I keep'),
+          lines.map(p => h('button', { class: 'bs-quote', style: `--postit:${POSTITS[p.colour] || '#cbb894'}`, onclick: () => push({ name: 'book', id: p.bookId }) },
+            h('span', {}, p.text), h('small', {}, findBook(p.bookId).title)))
+        ],
+        waiting.length > 0 && [
+          h('p', { class: 'bs-kicker' }, 'Waiting for you'),
+          h('h2', {}, 'Where to next?'),
+          waiting.map(b => h('button', { class: 'bs-next', onclick: () => push({ name: 'book', id: b.id }) }, h('b', {}, b.title), h('small', {}, b.author)))
+        ])
     ];
   }
 
@@ -1931,7 +2002,6 @@
     if (page.shelf === 'want') {
       return [head('To read'), want.length ? grid(want) : h('p', { class: 'soft' }, 'Nothing waiting yet.'), addNew('')];
     }
-    if (page.shelf === 'read') return cornerShelf(page);
     return [
       head('Reading now'),
       reading.map(readingCard),
@@ -1971,7 +2041,12 @@
         h('div', { class: 'shelf-picks', role: 'group', 'aria-label': 'Shelves' }, shelves().map(shelf => h('button', {
           class: `shelf-pick${shelf.books.length ? '' : ' none'}`, 'data-shelf': shelf.id,
           'aria-pressed': String((page.shelf || 'reading') === shelf.id),
-          onclick: () => { page.shelf = shelf.id; page.query = ''; render(); }
+          onclick: () => {
+            if (shelf.id === 'read') { push({ name: 'shelf' }); return; }
+            page.shelf = shelf.id;
+            page.query = '';
+            render();
+          }
         }, shelfIcon(shelf.id), shelf.books.length > 0 && h('i', { class: 'count' }, shelf.books.length), h('span', {}, shelf.label)))),
         // only ever seen if the island had been put away
         state.paused[goal.id] && h('button', { class: 'link center', onclick: () => { delete state.paused[goal.id]; save(); render(); } }, 'Bring this island back'),
@@ -2363,7 +2438,7 @@
         flagSection(book, page),
         h('button', {
           class: 'cta',
-          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading', shelf: 'read' }]; render(); }
+          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading' }, { name: 'shelf' }]; render(); }
         }, 'Put it on my shelf'))
     ];
   }
@@ -2605,7 +2680,7 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
+    read: readPage, shelf: shelfPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {
@@ -2635,6 +2710,7 @@
       if (b.dataset.tab === nav.tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
+    document.documentElement.classList.toggle('shelf-snap', Boolean(page && page.name === 'shelf'));
     window.scrollTo(0, moved ? 0 : scroll);
     lastRoute = route;
     if (page && page.name === 'goal' && page.id === 'reading') fillCovers();
