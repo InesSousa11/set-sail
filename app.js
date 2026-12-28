@@ -1,4 +1,4 @@
-/* Set Sail: pick a mood, follow one adventure, and watch yourself grow. */
+/* Set Sail: your goals are the home screen; a helping hand waits until you have chosen. */
 (function () {
   'use strict';
 
@@ -319,34 +319,49 @@
     ];
   }
 
-  /* ---------- today ---------- */
+  /* ---------- home: the things that make you who you are ---------- */
 
-  // Only the goal is suggested. What to do in it is yours to choose.
-  function goalCard(goal) {
-    const item = doing(goal.id)[0];
-    const book = goal.id === 'reading' && currentBook();
-    const title = KIT[goal.id] ? KIT[goal.id].verb : goal.name;
-    const sub = book ? book.title : item ? `Working on: ${item.name}` : 'You choose what';
-    const open = () => push({ name: 'goal', id: goal.id });
+  // What you can already be proud of in each goal.
+  const PRIDE = {
+    piano: ['song learned', 'songs learned'], magic: ['trick learned', 'tricks learned'], sewing: ['thing made', 'things made'],
+    watercolour: ['painting made', 'paintings made'], explore: ['place seen', 'places seen'], curiosity: ['topic explored', 'topics explored']
+  };
+  function proud(goal) {
+    if (goal.id === 'reading') {
+      const read = state.books.filter(b => b.status === 'read').length;
+      if (read) return `${read} ${read === 1 ? 'book' : 'books'} read`;
+      return currentBook() ? `Reading ${currentBook().title}` : 'Your first book awaits';
+    }
+    const got = itemsOf(goal.id).filter(i => i.status === 'done').length;
+    if (got) return `${got} ${(PRIDE[goal.id] || ['thing done', 'things done'])[got === 1 ? 0 : 1]}`;
+    const now = doing(goal.id)[0];
+    if (now) return `Working on ${now.name}`;
+    const minutes = minutesOf(goalSessions(goal.id));
+    return minutes ? `${duration(minutes)} so far` : 'Just beginning';
+  }
+
+  // One of the things that make you who you are.
+  function meCard(goal, open) {
     const art = !goal.icon && ART[goal.art];
-    return h('article', {
-      class: `adventure${art && art.dark ? ' dark' : ''}${art ? '' : ' own'}`,
-      style: art ? `background:linear-gradient(${art.sky} 50%, ${art.floor} 50%)` : ''
+    return h('button', {
+      class: `me-card${art && art.dark ? ' dark' : ''}${art ? '' : ' own'}`,
+      style: art ? `background:linear-gradient(${art.sky} 55%, ${art.floor} 55%)` : '',
+      onclick: open
     },
-      art ? h('img', { src: `art/${goal.art}.svg`, alt: '', style: `object-position:${art.focus}`, onclick: open })
-        : h('button', { class: 'plain own-picture', 'aria-label': `Open ${goal.name}`, onclick: open }, goalPicture(goal, 'own-icon')),
-      h('div', { class: 'adventure-text' }, h('h3', {}, title), h('p', {}, sub)),
-      h('button', { class: 'adventure-start', onclick: open }, 'Let’s go'));
+      art ? h('img', { class: 'me-art', src: `art/${goal.art}.svg`, alt: '', style: `object-position:${art.focus}` }) : goalPicture(goal, 'me-icon'),
+      h('b', { class: 'me-name' }, goal.name),
+      h('span', { class: 'me-proud' }, proud(goal)));
   }
 
   function todayTab() {
     const active = state.active && findQuest(state.active.questId);
     const practising = state.practice && findGoal(state.practice.goalId);
-    const picks = suggestions(state.mood);
+    const mine = allGoals().filter(g => !state.paused[g.id]);
     return [
       h('header', { class: 'hello' },
         h('h1', {}, 'Hello, ', h('b', {}, state.profile.name)),
         h('button', { class: 'avatar', 'aria-label': 'Your wanted poster', onclick: () => goTab('me') }, avatar())),
+      h('p', { class: 'my-dream' }, `“${state.profile.dream}”`),
       state.news && h('div', { class: 'banner' },
         h('span', {}, 'A new look! What you logged before is in your Journal.'),
         h('button', { class: 'link', onclick: () => { state.news = false; save(); render(); } }, 'OK')),
@@ -354,23 +369,109 @@
         h('span', {}, `Still practising: ${practising.name}`), h('b', {}, '›')),
       active && h('button', { class: 'banner continue', onclick: () => push({ name: 'quest', id: active.id }) },
         h('span', {}, `Continue: ${fill(active.title)}`), h('b', {}, '›')),
-      h('h2', { class: 'small-title' }, 'How do you feel?'),
-      h('div', { class: 'moods', role: 'group', 'aria-label': 'How do you feel?' }, MOODS.map(mood =>
-        h('button', {
-          class: 'mood', 'aria-pressed': String(state.mood === mood),
-          onclick: () => { state.mood = mood; save(); render(); }
-        }, h('span', {}, svg(MOOD_ICONS[mood], '0 0 30 30')), MOOD_NAMES[mood]))),
-      h('div', { class: 'row-title' },
-        h('h2', {}, 'Your adventure now'),
-        picks.length > 1 && h('span', { class: 'soft' }, `swipe for ${picks.length - 1} more`)),
-      picks.length
-        ? h('div', { class: 'carousel' }, picks.map(goalCard))
-        : h('p', { class: 'soft pad' }, 'Add a goal below and your first adventure appears here.'),
-      h('div', { class: 'row-title' }, h('h2', {}, 'My goals')),
-      h('div', { class: 'tiles mine' },
-        allGoals().filter(g => !state.paused[g.id]).map(goal => h('button', { class: 'tile', onclick: () => push({ name: 'goal', id: goal.id }) },
-          badge(goal, 'tile-icon'), h('span', {}, goal.name))),
-        h('button', { class: 'tile add', onclick: () => push({ name: 'newgoal' }) }, h('b', { 'aria-hidden': 'true' }, '+'), h('span', {}, 'New goal')))
+      h('div', { class: 'row-title' }, h('h2', {}, 'This is me')),
+      h('div', { class: 'me-grid' },
+        mine.map(goal => meCard(goal, () => push({ name: 'feel', id: goal.id }))),
+        h('button', { class: 'me-card add', onclick: () => push({ name: 'newgoal' }) }, h('i', { 'aria-hidden': 'true' }, '+'), h('b', {}, 'New goal'))),
+      mine.length > 1 && h('button', { class: 'help-choose', onclick: () => push({ name: 'help' }) },
+        h('span', {}, 'Not sure which? Tell me how you feel'), h('b', { 'aria-hidden': 'true' }, '›'))
+    ];
+  }
+
+  /* ---------- a helping hand, once you have chosen ---------- */
+
+  const moodRow = (chosen, pick) => h('div', { class: 'moods', role: 'group', 'aria-label': 'How do you feel?' }, MOODS.map(mood =>
+    h('button', { class: 'mood', 'aria-pressed': String(chosen === mood), onclick: () => pick(mood) },
+      h('span', {}, svg(MOOD_ICONS[mood], '0 0 30 30')), MOOD_NAMES[mood])));
+
+  // The verb for actually doing this goal's things.
+  const DOING = { piano: 'practise', magic: 'practise', sewing: 'work on', watercolour: 'paint', explore: 'go and see', curiosity: 'read about' };
+
+  // What would suit this goal in this mood, from what you told the app you are working on.
+  function nudge(goal, mood) {
+    // leave the mood page behind, so Back from wherever you go returns home
+    const to = next => () => replace(next);
+    const clock = item => () => { nav.stack.pop(); startPractice(goal.id, item && item.id); };
+
+    if (goal.id === 'reading') {
+      const now = currentBook();
+      const next = state.books.find(b => b.status === 'want');
+      const line = state.passages[Math.floor(chance(dayKey(Date.now())) * state.passages.length) % state.passages.length];
+      const open = book => to({ name: 'book', id: book.id });
+      const fire = book => to({ name: 'read', id: book.id });
+      if (!now && !next) return { say: 'Choose a story that is calling you.', label: 'Add a book', go: to({ name: 'book', id: '' }) };
+      if (!now) return { say: `Start something new: ${next.title}.`, label: 'Look at it', go: open(next) };
+      if (mood === 'tired' && line && findBook(line.bookId)) return { say: 'Go gently: reread a line you loved, and see where it takes you.', label: 'Read my lines', go: open(findBook(line.bookId)) };
+      if (mood === 'tired') return { say: `Just a few quiet pages of ${now.title}, by the fire.`, label: 'Read a little', go: fire(now) };
+      if (mood === 'curious' && next) return { say: `Peek at your next world: ${next.title}.`, label: 'Look at it', go: open(next) };
+      if (mood === 'restless') return { say: `Put the phone down and give ${now.title} fifteen minutes.`, label: 'Read now', go: fire(now) };
+      if (mood === 'creative') return { say: `Read ${now.title} and keep one line you love.`, label: 'Read now', go: fire(now) };
+      return { say: `Pick up ${now.title} for ten pages.`, label: 'Open it', go: open(now) };
+    }
+
+    const thing = kitOf(goal.id).thing;
+    const verb = DOING[goal.id] || 'work on';
+    const items = itemsOf(goal.id);
+    const now = doing(goal.id)[0];
+    const someday = items.find(i => i.status === 'someday');
+    const got = items.find(i => i.status === 'done');
+    const see = item => to({ name: 'item', id: item.id });
+    const add = say => ({ say, label: `Add a ${thing}`, go: to({ name: 'newitem', goalId: goal.id }) });
+
+    if (mood === 'tired') {
+      if (got) return { say: `Just enjoy it: ${got.name}, which you already can do.`, label: 'Start the clock', go: clock(got) };
+      if (now && linkIn(now.from)) return { say: `Take it easy: only watch how ${now.name} is done.`, label: 'Open it', go: see(now) };
+      return { say: 'Ten gentle minutes, with nothing to prove.', label: 'Start the clock', go: clock(now) };
+    }
+    if (mood === 'restless') {
+      return now
+        ? { say: `Use that energy: ${verb} ${now.name} now.`, label: 'Start the clock', go: clock(now) }
+        : { say: 'Use that energy: start the clock and begin.', label: 'Start the clock', go: clock() };
+    }
+    if (mood === 'curious') {
+      if (goal.id === 'curiosity' && nextLesson(goal)) return { say: 'Here is something you do not know yet.', label: 'Tell me', go: to({ name: 'quest', id: nextLesson(goal).id }) };
+      if (now && !now.from) return { say: `Hunt down a good video or guide for ${now.name}.`, label: 'Open it', go: see(now) };
+      return add(`What are you curious about? Put a new ${thing} on your board.`);
+    }
+    if (mood === 'creative') {
+      return now
+        ? { say: `Film a try of ${now.name}, however rough.`, label: 'Open it', go: see(now) }
+        : { say: 'Make something of your own, with no lesson.', label: 'Start the clock', go: clock() };
+    }
+    // bored: something fresh
+    if (someday) return { say: `Try something new: ${someday.name}.`, label: 'Open it', go: see(someday) };
+    if (now) return { say: `Have another go at ${now.name}.`, label: 'Open it', go: see(now) };
+    return add(`Choose your first ${thing}.`);
+  }
+
+  function feelPage(page) {
+    const goal = findGoal(page.id);
+    if (!goal) { nav.stack = []; return todayTab(); }
+    const idea = page.mood && nudge(goal, page.mood);
+    const openGoal = h('button', { class: idea ? 'link center' : 'ghost wide', onclick: () => replace({ name: 'goal', id: goal.id }) }, `Just open ${goal.place || goal.name}`);
+    return [
+      h('div', { class: `hero short${goal.icon ? ' own' : ''}` }, goalPicture(goal, 'hero-art'), backButton()),
+      h('div', { class: 'sheet feel' },
+        h('h1', {}, goal.name),
+        h('h2', {}, 'How do you feel right now?'),
+        moodRow(page.mood, mood => { page.mood = mood; state.mood = mood; save(); render(); }),
+        idea && h('div', { class: 'card nudge' }, h('p', {}, idea.say), h('button', { class: 'cta', onclick: idea.go }, idea.label)),
+        openGoal)
+    ];
+  }
+
+  // For the days you cannot choose: your own goals that suit how you feel.
+  function helpPage(page) {
+    const picks = page.mood ? suggestions(page.mood) : [];
+    return [
+      pageHead('A helping hand'),
+      h('div', { class: 'pad' },
+        h('h2', {}, 'How do you feel?'),
+        moodRow(page.mood, mood => { page.mood = mood; state.mood = mood; save(); render(); }),
+        picks.length > 0 && [
+          h('h2', {}, 'These would suit you now'),
+          h('div', { class: 'me-grid picks' }, picks.map(goal => meCard(goal, () => push({ name: 'feel', id: goal.id, mood: page.mood }))))
+        ])
     ];
   }
 
@@ -2036,7 +2137,7 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
+    read: readPage, feel: feelPage, help: helpPage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {
