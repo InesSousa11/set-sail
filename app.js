@@ -1292,7 +1292,7 @@
   }
 
   // What you type is remembered on the page, so nothing is lost if it redraws.
-  function passageForm(book, page) {
+  function passageForm(book, page, kept) {
     const text = h('textarea', { maxlength: 3000, 'aria-label': 'Passage', placeholder: 'The words you want to keep…' });
     const number = h('input', { type: 'number', inputmode: 'numeric', min: 0 });
     text.value = page.passage || '';
@@ -1309,6 +1309,7 @@
           page: Math.max(0, Number(number.value) || 0), date: Date.now()
         });
         page.passage = page.passagePage = '';
+        if (kept) kept();
         save();
         render();
       }
@@ -1423,19 +1424,15 @@
       row);
   }
 
-  // The book in your hands gets the most room.
+  // The books in your hands: cover, name and how far you are. Tap one for the rest.
   function readingCard(book) {
-    return h('article', { class: 'now-card' },
-      h('button', { class: 'plain', 'aria-label': `Open ${book.title}`, onclick: () => openBook(book) }, book3d(book, 'small')),
-      h('div', { class: 'now-info' },
+    return h('button', { class: 'now-card', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book) },
+      book3d(book, 'small'),
+      h('span', { class: 'now-info' },
         h('b', { class: 'book-title' }, book.title),
         h('span', { class: 'book-author' }, book.author),
         toReturn(book) && h('span', { class: 'tag' }, 'Borrowed: give it back'),
-        book.pages > 0 && [bar(book.page / book.pages), h('span', { class: 'soft small' }, `Page ${book.page} of ${book.pages}`)],
-        pace(book) && h('span', { class: 'small' }, pace(book))),
-      h('div', { class: 'now-actions' },
-        h('button', { class: 'cta', onclick: () => readBook(book) }, 'Read by the fire'),
-        h('button', { class: 'ghost', onclick: () => finishBook(book) }, 'Finished it')));
+        book.pages > 0 && [bar(book.page / book.pages), h('span', { class: 'soft small' }, `Page ${book.page} of ${book.pages}`)]));
   }
 
   function libraryBody(page) {
@@ -1453,15 +1450,32 @@
       ];
     }
 
-    if (page.shelf && page.shelf !== 'all') {
-      const shelf = all.find(s => s.id === page.shelf) || all[0];
+    const chosen = page.shelf || 'reading';
+    const emptyShelves = () => h('div', { class: 'empty-shelf' },
+      book3d({ title: 'Your first book', author: '', cover: '' }),
+      h('p', { class: 'soft' }, 'Your shelves are empty. Add the books you have read and the ones you want to.'),
+      h('button', { class: 'cta', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
+      h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list'));
+
+    if (chosen === 'reading') {
+      const now = readingNow();
+      if (!state.books.length) return [emptyShelves()];
+      return [
+        h('div', { class: 'lib-head' }, h('h2', {}, SHELF_TITLES.reading)),
+        now.map(readingCard),
+        !now.length && h('p', { class: 'soft' }, 'You are not reading anything just now.'),
+        !now.length && state.books.some(b => b.status === 'want') && h('button', { class: 'cta', onclick: () => { page.shelf = 'want'; render(); } }, 'Pick your next one')
+      ];
+    }
+
+    if (chosen !== 'all') {
+      const shelf = all.find(s => s.id === chosen) || all[0];
       const title = SHELF_TITLES[shelf.id];
       return [
         h('div', { class: 'lib-head' }, h('h2', {}, starsFor(Number(shelf.id)) && h('span', { class: 'lib-stars' }, starsFor(Number(shelf.id))), title)),
         shelf.id === 'passages'
           ? (state.passages.length ? state.passages.map(p => quote(p, true)) : h('p', { class: 'soft' }, 'Nothing kept yet. Open a book and keep the words you love.'))
-          : shelf.id === 'reading' && shelf.books.length ? shelf.books.map(readingCard)
-            : shelf.books.length ? grid(shelf.books) : h('p', { class: 'soft' }, 'Nothing on this shelf yet.'),
+          : shelf.books.length ? grid(shelf.books) : h('p', { class: 'soft' }, 'Nothing on this shelf yet.'),
         shelf.id !== 'passages' && addNew('')
       ];
     }
@@ -1470,11 +1484,7 @@
     const count = state.passages.length;
     const passage = count ? state.passages[(Math.floor(chance(dayKey(Date.now())) * count) + (page.turn || 0)) % count] : null;
     return [
-      !state.books.length && h('div', { class: 'empty-shelf' },
-        book3d({ title: 'Your first book', author: '', cover: '' }),
-        h('p', { class: 'soft' }, 'Your shelves are empty. Add the books you have read and the ones you want to.'),
-        h('button', { class: 'cta', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
-        h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list')),
+      !state.books.length && emptyShelves(),
       books('reading').length > 0 && h('section', { class: 'lib-section' },
         h('div', { class: 'lib-head' }, h('h2', {}, 'Reading now')),
         books('reading').map(readingCard)),
@@ -1517,12 +1527,12 @@
             svg('<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'))),
         h('div', { class: 'shelf-picks', role: 'group', 'aria-label': 'Shelves' }, shelves().map(shelf => h('button', {
           class: `shelf-pick${shelf.books.length || shelf.id === 'all' ? '' : ' none'}`, 'data-shelf': shelf.id,
-          'aria-pressed': String((page.shelf || 'all') === shelf.id),
+          'aria-pressed': String((page.shelf || 'reading') === shelf.id),
           onclick: () => { page.shelf = shelf.id; page.query = ''; page.strip = document.querySelector('.shelf-picks').scrollLeft; render(); }
         }, shelfIcon(shelf.id), shelf.id !== 'all' && shelf.books.length > 0 && h('i', { class: 'count' }, shelf.books.length), h('span', {}, shelf.label)))),
         body,
 
-        h('div', { class: 'lib-more' },
+        page.shelf === 'all' && h('div', { class: 'lib-more' },
           state.books.length > 0 && h('button', { class: 'ghost wide', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list of books'),
           h('details', { class: 'card' }, h('summary', {}, 'Ideas, if you want them'),
             goal.lessons.map((l, i) => pathRow(goal, l, state.done[l.id] ? '✓' : i + 1,
@@ -1542,7 +1552,7 @@
 
   /* ---------- reading by the fire ---------- */
 
-  function endReading(book, reached) {
+  function endReading(book, reached, finished) {
     const minutes = Math.min(240, Math.max(1, Math.round((Date.now() - state.reading.start) / 60000)));
     state.reading = null;
     if (Number(reached) > 0) book.page = book.pages ? Math.min(Number(reached), book.pages) : Number(reached);
@@ -1552,7 +1562,7 @@
     });
     state.bounty += minutes * Store.PER_MINUTE;
     save();
-    if (book.pages && book.page >= book.pages) { finishBook(book); return; }
+    if (finished || (book.pages && book.page >= book.pages)) { finishBook(book); return; }
     nav.stack = [{ name: 'goal', id: 'reading' }];
     render();
   }
@@ -1579,6 +1589,7 @@
           ? [
             h('label', {}, 'Page you reached (optional)', reached),
             h('button', { class: 'cta', onclick: () => endReading(book, reached.value) }, 'Save my reading'),
+            h('button', { class: 'ghost wide', onclick: () => { if (confirm(`Finished “${book.title}”?`)) endReading(book, reached.value, true); } }, 'I finished the book'),
             h('button', { class: 'link center', onclick: () => { page.ending = false; render(); } }, 'Not done yet')
           ]
           : h('button', { class: 'cta', onclick: () => { page.ending = true; render(); } }, 'I’m done reading'),
@@ -1756,31 +1767,45 @@
         }
       }, 'Remove from library'));
 
+    if (!book) {
+      return [
+        pageHead('New book'),
+        h('div', { class: 'pad' },
+          form,
+          h('button', { class: 'link center', onclick: () => replace({ name: 'addbooks' }) }, 'Or paste a list of books'))
+      ];
+    }
+
+    const lines = passagesOf(book.id);
+    const finish = () => { if (confirm(`Finished “${book.title}”?`)) finishBook(book); };
     return [
-      pageHead(book ? 'Your book' : 'New book'),
-      h('div', { class: 'pad' },
-        book && [
-          h('div', { class: 'book-top' }, book3d({ ...book, cover: d.cover }), h('b', { class: 'book-name' }, book.title), h('span', { class: 'book-author' }, book.author)),
-          book.status === 'reading' && [
-            book.pages > 0 && [bar(book.page / book.pages), h('p', { class: 'soft small center-text' }, `Page ${book.page} of ${book.pages}`)],
-            pace(book) && h('p', { class: 'small center-text' }, pace(book)),
-            h('button', { class: 'cta', onclick: () => readBook(book) }, 'Read by the fire'),
-            h('button', { class: 'ghost wide', onclick: () => finishBook(book) }, 'Finished it')
-          ],
-          book.status === 'want' && h('button', {
-            class: 'cta',
-            onclick: () => { book.status = 'reading'; page.draft = null; save(); render(); }
-          }, 'Start reading'),
-          h('p', { class: 'label center-text' }, 'What did you think of it?'),
-          ratingPicker(book, d),
-          h('h2', {}, 'Passages worth keeping'),
-          passagesOf(book.id).map(p => quote(p, false)),
-          passageForm(book, page)
+      pageHead('Book Island'),
+      h('div', { class: 'pad book-view' },
+        h('div', { class: 'book-hero' }, book3d({ ...book, cover: d.cover })),
+        h('div', { class: 'book-heading' }, h('h2', { class: 'book-name' }, book.title), h('span', { class: 'book-author' }, book.author)),
+        toReturn(book) && h('p', { class: 'tag center-text' }, 'Borrowed: give it back'),
+        book.status === 'reading' && [
+          book.pages > 0
+            ? [bar(book.page / book.pages), h('p', { class: 'soft small center-text' }, `Page ${book.page} of ${book.pages}`)]
+            : h('button', { class: 'link center', onclick: () => { page.edit = true; render(); } }, 'Add its pages to see how far you are'),
+          pace(book) && h('p', { class: 'small center-text' }, pace(book)),
+          h('button', { class: 'cta', onclick: () => readBook(book) }, 'Read'),
+          h('button', { class: 'link center', onclick: finish }, 'I finished it')
         ],
-        book
-          ? h('details', { class: 'card', open: page.edit, ontoggle: e => { page.edit = e.target.open; } },
-            h('summary', {}, 'Details, pages and cover'), form)
-          : form)
+        book.status === 'want' && h('button', {
+          class: 'cta',
+          onclick: () => { book.status = 'reading'; page.draft = null; save(); render(); }
+        }, 'Start reading'),
+        book.status === 'read' && [h('p', { class: 'label center-text' }, 'What did you think of it?'), ratingPicker(book, d)],
+        h('h2', {}, 'Lines you kept'),
+        lines.length
+          ? h('div', { class: 'lines' }, lines.map(x => quote(x, false)))
+          : h('p', { class: 'soft' }, 'Keep a line you love. Reading it again will pull you back in.'),
+        page.adding
+          ? passageForm(book, page, () => { page.adding = false; })
+          : h('button', { class: 'ghost wide', onclick: () => { page.adding = true; render(); } }, '+ Keep a line'),
+        h('details', { class: 'card', open: page.edit, ontoggle: e => { page.edit = e.target.open; } },
+          h('summary', {}, 'Details, pages and cover'), form))
     ];
   }
 
@@ -1848,7 +1873,7 @@
           h('summary', {}, 'Keep a passage from it'), passageForm(book, page)),
         h('button', {
           class: 'cta',
-          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading' }]; render(); }
+          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading', shelf: 'read' }]; render(); }
         }, 'Put it on my shelf'))
     ];
   }
