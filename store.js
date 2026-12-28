@@ -11,12 +11,14 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [],
+    v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {},
     sessions: [], facts: [], books: [], passages: [], reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
   const text = (v, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
   const isObj = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  // a book title as a plain name, so a colour key finds its book however the title is typed
+  const slug = v => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   const safeKey = k => /^[\w-]{1,60}$/.test(k) && k !== '__proto__';
   const list = v => (Array.isArray(v) ? v.filter(isObj) : []);
 
@@ -111,8 +113,14 @@ const Store = (() => {
     }));
     data.passages = list(raw.passages).filter(p => text(p.text)).map(p => ({
       id: text(p.id, 40) || uid(), bookId: text(p.bookId, 40), text: text(p.text, 3000),
-      page: Math.max(0, Number(p.page) || 0), date: Number(p.date) || Date.now()
+      page: Math.max(0, Number(p.page) || 0), date: Number(p.date) || Date.now(),
+      colour: Object.prototype.hasOwnProperty.call(POSTITS, p.colour) ? p.colour : ''
     }));
+    data.keys = pick(raw.keys, v => {
+      const key = list(v).filter(k => Object.prototype.hasOwnProperty.call(POSTITS, k.c) && text(k.name, 40))
+        .map(k => ({ c: k.c, name: text(k.name, 40), look: text(k.look, 160) })).slice(0, 7);
+      return key.length ? key : null;
+    });
     if (isObj(raw.reading) && text(raw.reading.bookId, 40)) {
       data.reading = { bookId: text(raw.reading.bookId, 40), start: Number(raw.reading.start) || Date.now() };
     }
@@ -233,5 +241,5 @@ const Store = (() => {
     }
   };
 
-  return { KEY, DEFAULT_DREAM, PER_MINUTE, uid, load, fromBackup, media };
+  return { KEY, DEFAULT_DREAM, PER_MINUTE, uid, slug, load, fromBackup, media };
 })();

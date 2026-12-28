@@ -538,24 +538,8 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .quote p { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
 
 /* ---------- home: this is me ---------- */
-.my-dream { margin: 0; padding: 4px 22px 0; font-style: italic; color: var(--soft); font-size: 13.5px; overflow-wrap: anywhere; }
-.me-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 18px; }
-.help-choose { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; margin: 16px 18px 0; padding: 8px 18px; border: 0; border-radius: 18px; background: var(--peach); font-size: 13.5px; font-weight: 600; text-align: left; }
-.help-choose b { font-size: 20px; }
-.feel h2 { font-size: 16px; }
-.sheet.feel, .pad { min-width: 0; }
-.feel .moods, .pad .moods { padding: 0; }
-.nudge p { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-.pad .me-grid { padding: 0; }
-.sheet.feel { display: flex; flex-direction: column; gap: 14px; }
 
 /* home: calm pictures */
-.me-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 134px; padding: 10px; border: 0; border-radius: 26px; background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .1); text-align: center; }
-.me-card .me-icon { width: 58px; height: 58px; object-fit: contain; }
-.me-name { max-width: 100%; font-size: 16px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.me-proud { max-width: 100%; font-size: 11.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.me-card.add { border: 2px dashed #e2b9a2; background: transparent; box-shadow: none; color: #b4521f; }
-.me-card.add i { font-style: normal; font-size: 34px; line-height: 1; }
 
 /* voyages, badges and adventures */
 .voyage-card { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 16px 14px 18px; border: 0; border-left: 7px solid var(--voyage); border-radius: 20px; background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .09); text-align: left; }
@@ -589,3 +573,31 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .polaroid .soft { overflow-wrap: anywhere; }
 .polaroid.big { gap: 10px; padding: 16px; }
 
+/* home: a question, and your goals three to a row */
+.ask { margin: 0; padding: 4px 22px 14px; font-size: 17px; font-weight: 500; }
+.me-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0 16px; }
+.me-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; height: 108px; padding: 8px 5px; border: 0; border-radius: 22px; background: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .1); text-align: center; }
+.me-card .me-icon { width: 48px; height: 48px; object-fit: contain; }
+.me-name { max-width: 100%; font-size: 12.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me-proud { max-width: 100%; font-size: 10px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me-card.add { border: 2px dashed #e2b9a2; background: transparent; box-shadow: none; color: #b4521f; }
+.me-card.add i { font-style: normal; font-size: 28px; line-height: 48px; }
+.nudges { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 0; scroll-margin-bottom: calc(var(--tabs) + 14px); }
+.nudge-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 20px; background: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .1); text-align: left; }
+.nudge-row img.row-icon { width: 40px; height: 40px; }
+.nudge-row .goal-info { flex: 1; font-size: 13px; overflow-wrap: anywhere; }
+.nudge-row > i { flex: none; font-style: normal; font-size: 22px; color: var(--accent); }
+
+/* post-its */
+.hunt { display: flex; flex-direction: column; gap: 8px; }
+.hunt-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 16px; background: #fff; }
+.hunt-row > span { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; }
+.hunt-row small { font-size: 12px; color: var(--soft); line-height: 1.35; }
+.postit { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 3px 3px 9px 3px; background: var(--postit); box-shadow: 0 2px 4px rgba(90, 60, 30, .25); }
+.hunt.brief { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; text-align: left; }
+.hunt.brief .hunt-row { gap: 8px; padding: 0; background: none; }
+.hunt.brief .postit { width: 20px; height: 20px; }
+.postit-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.postit-pick button { min-height: 36px; padding: 0 12px; border: 2px solid transparent; border-radius: 4px 4px 12px 4px; background: var(--postit); font-size: 12.5px; font-weight: 600; }
+.postit-pick button[aria-pressed="true"] { border-color: var(--ink); }
+.lib .quote.tabbed, .book-view .quote.tabbed, .quote.tabbed { border-top: 12px solid var(--postit); }

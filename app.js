@@ -354,11 +354,19 @@
     const active = state.active && findQuest(state.active.questId);
     const practising = state.practice && findGoal(state.practice.goalId);
     const mine = allGoals().filter(g => !state.paused[g.id]);
+    const choose = mood => {
+      nav.mood = nav.mood === mood ? '' : mood;
+      if (nav.mood) state.mood = nav.mood;
+      save();
+      render();
+      // bring the suggestions into sight, after the screen has been put back where it was
+      if (nav.mood) requestAnimationFrame(() => view.querySelector('.nudges')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    };
     return [
       h('header', { class: 'hello' },
         h('h1', {}, 'Hello, ', h('b', {}, state.profile.name)),
         h('button', { class: 'avatar', 'aria-label': 'Your wanted poster', onclick: () => goTab('me') }, avatar())),
-      h('p', { class: 'my-dream' }, `“${state.profile.dream}”`),
+      h('h2', { class: 'ask' }, 'What do you want to improve today?'),
       state.news && h('div', { class: 'banner' },
         h('span', {}, 'A new look! What you logged before is in your Journal.'),
         h('button', { class: 'link', onclick: () => { state.news = false; save(); render(); } }, 'OK')),
@@ -366,16 +374,24 @@
         h('span', {}, `Still practising: ${practising.name}`), h('b', {}, '›')),
       active && h('button', { class: 'banner continue', onclick: () => push({ name: 'quest', id: active.id }) },
         h('span', {}, `Continue: ${fill(active.title)}`), h('b', {}, '›')),
-      h('div', { class: 'row-title' }, h('h2', {}, 'This is me')),
       h('div', { class: 'me-grid' },
-        mine.map(goal => meCard(goal, () => push({ name: 'feel', id: goal.id }))),
-        h('button', { class: 'me-card add', onclick: () => push({ name: 'newgoal' }) }, h('i', { 'aria-hidden': 'true' }, '+'), h('b', {}, 'New goal'))),
-      mine.length > 1 && h('button', { class: 'help-choose', onclick: () => push({ name: 'help' }) },
-        h('span', {}, 'Not sure which? Tell me how you feel'), h('b', { 'aria-hidden': 'true' }, '›'))
+        mine.map(goal => meCard(goal, () => push({ name: 'goal', id: goal.id }))),
+        h('button', { class: 'me-card add', onclick: () => push({ name: 'newgoal' }) }, h('i', { 'aria-hidden': 'true' }, '+'), h('b', { class: 'me-name' }, 'New goal'))),
+      mine.length > 0 && [
+        h('h2', { class: 'small-title' }, 'Not sure? How do you feel?'),
+        moodRow(nav.mood, choose),
+        nav.mood && h('div', { class: 'nudges' }, suggestions(nav.mood).map(goal => {
+          const idea = nudge(goal, nav.mood);
+          return h('button', { class: 'nudge-row', onclick: idea.go },
+            badge(goal, 'row-icon'),
+            h('span', { class: 'goal-info' }, h('b', {}, goal.name), h('span', {}, idea.say)),
+            h('i', { 'aria-hidden': 'true' }, '›'));
+        }))
+      ]
     ];
   }
 
-  /* ---------- a helping hand, once you have chosen ---------- */
+  /* ---------- a helping hand, when you cannot choose ---------- */
 
   const moodRow = (chosen, pick) => h('div', { class: 'moods', role: 'group', 'aria-label': 'How do you feel?' }, MOODS.map(mood =>
     h('button', { class: 'mood', 'aria-pressed': String(chosen === mood), onclick: () => pick(mood) },
@@ -386,9 +402,8 @@
 
   // What would suit this goal in this mood, from what you told the app you are working on.
   function nudge(goal, mood) {
-    // leave the mood page behind, so Back from wherever you go returns home
-    const to = next => () => replace(next);
-    const clock = item => () => { nav.stack.pop(); startPractice(goal.id, item && item.id); };
+    const to = next => () => push(next);
+    const clock = item => () => startPractice(goal.id, item && item.id);
 
     if (goal.id === 'reading') {
       const now = currentBook();
@@ -451,37 +466,6 @@
     if (someday) return { say: `Try something new: ${someday.name}.`, label: 'Open it', go: see(someday) };
     if (now) return { say: `Have another go at ${now.name}.`, label: 'Open it', go: see(now) };
     return add(`Choose your first ${thing}.`);
-  }
-
-  function feelPage(page) {
-    const goal = findGoal(page.id);
-    if (!goal) { nav.stack = []; return todayTab(); }
-    const idea = page.mood && nudge(goal, page.mood);
-    const openGoal = h('button', { class: idea ? 'link center' : 'ghost wide', onclick: () => replace({ name: 'goal', id: goal.id }) }, `Just open ${goal.place || goal.name}`);
-    return [
-      h('div', { class: `hero short${goal.icon ? ' own' : ''}` }, goalPicture(goal, 'hero-art'), backButton()),
-      h('div', { class: 'sheet feel' },
-        h('h1', {}, goal.name),
-        h('h2', {}, 'How do you feel right now?'),
-        moodRow(page.mood, mood => { page.mood = mood; state.mood = mood; save(); render(); }),
-        idea && h('div', { class: 'card nudge' }, h('p', {}, idea.say), h('button', { class: 'cta', onclick: idea.go }, idea.label)),
-        openGoal)
-    ];
-  }
-
-  // For the days you cannot choose: your own goals that suit how you feel.
-  function helpPage(page) {
-    const picks = page.mood ? suggestions(page.mood) : [];
-    return [
-      pageHead('A helping hand'),
-      h('div', { class: 'pad' },
-        h('h2', {}, 'How do you feel?'),
-        moodRow(page.mood, mood => { page.mood = mood; state.mood = mood; save(); render(); }),
-        picks.length > 0 && [
-          h('h2', {}, 'These would suit you now'),
-          h('div', { class: 'me-grid picks' }, picks.map(goal => meCard(goal, () => push({ name: 'feel', id: goal.id, mood: page.mood }))))
-        ])
-    ];
   }
 
   /* ---------- voyages: the way to a big aim, its badges and its adventures ---------- */
@@ -1624,10 +1608,11 @@
 
   function quote(passage, showBook) {
     const book = findBook(passage.bookId);
-    return h('blockquote', { class: 'quote' },
+    const sense = passage.colour && book && keyOf(book).find(k => k.c === passage.colour);
+    return h('blockquote', { class: `quote${passage.colour ? ' tabbed' : ''}`, style: passage.colour ? `--postit:${POSTITS[passage.colour]}` : '' },
       h('p', {}, passage.text),
       h('footer', {},
-        h('span', {}, [showBook && book && book.title, passage.page && `page ${passage.page}`].filter(Boolean).join(' · ')),
+        h('span', {}, [sense && sense.name, showBook && book && book.title, passage.page && `page ${passage.page}`].filter(Boolean).join(' · ')),
         h('button', {
           class: 'link',
           onclick: () => {
@@ -1647,6 +1632,13 @@
     number.value = page.passagePage || '';
     text.addEventListener('input', () => { page.passage = text.value; });
     number.addEventListener('input', () => { page.passagePage = number.value; });
+    const chips = h('div', { class: 'postit-pick', role: 'group', 'aria-label': 'Which post-it?' }, keyOf(book).map(k => h('button', {
+      type: 'button', 'aria-pressed': String(page.colour === k.c), style: `--postit:${POSTITS[k.c]}`, 'data-c': k.c,
+      onclick: () => {
+        page.colour = page.colour === k.c ? '' : k.c;
+        chips.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.c === page.colour)));
+      }
+    }, k.name)));
     return h('form', {
       class: 'passage-form',
       onsubmit: e => {
@@ -1654,15 +1646,16 @@
         if (!text.value.trim()) { text.focus(); return; }
         state.passages.unshift({
           id: Store.uid(), bookId: book.id, text: text.value.trim(),
-          page: Math.max(0, Number(number.value) || 0), date: Date.now()
+          page: Math.max(0, Number(number.value) || 0), date: Date.now(), colour: page.colour || ''
         });
-        page.passage = page.passagePage = '';
+        page.passage = page.passagePage = page.colour = '';
         if (kept) kept();
         save();
         render();
       }
     },
       text,
+      chips,
       h('label', {}, 'Page (optional)', number),
       h('p', { class: 'soft small' }, 'On iPhone you can tap in the box and choose “Scan Text” to capture it from the page.'),
       h('button', { type: 'submit', class: 'ghost' }, 'Keep this passage'));
@@ -1835,6 +1828,71 @@
     ];
   }
 
+  /* ---------- post-its: what to hunt for while you read ---------- */
+
+  // A book can have its own key; until then it uses the general one.
+  const keyOf = book => state.keys[Store.slug(book.title)] || DEFAULT_KEY.map(([c, name, look]) => ({ c, name, look }));
+
+  // Tapping a square moves that sensation to the next colour, swapping with whoever had it.
+  function recolour(book, index) {
+    const key = keyOf(book).map(k => ({ ...k }));
+    const order = Object.keys(POSTITS);
+    const old = key[index].c;
+    const next = order[(order.indexOf(old) + 1) % order.length];
+    const other = key.find(k => k.c === next);
+    if (other) other.c = old;
+    key[index].c = next;
+    state.keys[Store.slug(book.title)] = key;
+    // lines you already kept stay with their sensation
+    state.passages.filter(p => p.bookId === book.id).forEach(p => {
+      if (p.colour === old) p.colour = next;
+      else if (other && p.colour === next) p.colour = old;
+    });
+    save();
+    render();
+  }
+
+  const huntKey = (book, brief) => h('div', { class: `hunt${brief ? ' brief' : ''}` }, keyOf(book).map((k, i) => h('div', { class: 'hunt-row' },
+    brief
+      ? h('i', { class: 'postit', style: `--postit:${POSTITS[k.c]}` })
+      : h('button', { class: 'postit', style: `--postit:${POSTITS[k.c]}`, 'aria-label': `${k.name} is ${k.c}. Change its colour`, onclick: () => recolour(book, i) }),
+    h('span', {}, h('b', {}, k.name), !brief && h('small', {}, k.look)))));
+
+  // One line per colour:  Book title | colour | sensation | what to look for
+  function parseKeys(text) {
+    const found = {};
+    text.split('\n').slice(0, 400).forEach(row => {
+      const [title = '', colour = '', name = '', ...look] = row.split('|').map(part => part.trim());
+      const c = colour.toLowerCase();
+      const id = Store.slug(title);
+      if (!id || !Object.prototype.hasOwnProperty.call(POSTITS, c) || !name) return;
+      found[id] = found[id] || [];
+      if (!found[id].some(k => k.c === c)) found[id].push({ c, name: name.slice(0, 40), look: look.join(' | ').slice(0, 160) });
+    });
+    return found;
+  }
+
+  function keysPage() {
+    const list = h('textarea', { class: 'list', 'aria-label': 'Your colour keys', placeholder: 'Book title | yellow | Wise | what to look for' });
+    return [
+      pageHead('Colour keys'),
+      h('form', {
+        class: 'pad',
+        onsubmit: e => {
+          e.preventDefault();
+          const found = parseKeys(list.value);
+          if (!Object.keys(found).length) { alert('No colour key found. Each line is: book title | colour | sensation | what to look for.'); return; }
+          Object.assign(state.keys, found);
+          save();
+          pop();
+        }
+      },
+        h('p', { class: 'soft' }, `One line for each colour: book title | colour | sensation | what to look for. Colours: ${Object.keys(POSTITS).join(', ')}.`),
+        list,
+        h('button', { type: 'submit', class: 'cta' }, 'Use these keys'))
+    ];
+  }
+
   /* ---------- reading by the fire ---------- */
 
   function endReading(book, reached, finished) {
@@ -1870,6 +1928,7 @@
         h('h1', {}, 'Put the phone down'),
         h('p', { class: 'soft' }, `Enjoy ${book.title}. I’ll keep the time.`),
         h('div', { class: 'center' }, book3d(book)),
+        h('div', { class: 'card' }, h('b', {}, 'Hunt for these as you read'), huntKey(book, true)),
         page.ending
           ? [
             h('label', {}, 'Page you reached (optional)', reached),
@@ -2074,12 +2133,21 @@
         }, 'Start reading'),
         book.status === 'read' && [h('p', { class: 'label center-text' }, 'What did you think of it?'), ratingPicker(book, d)],
         h('h2', {}, 'Lines you kept'),
+        lines.length > 1 && lines.some(x => x.colour) && h('div', { class: 'postit-pick', role: 'group', 'aria-label': 'Show one kind' },
+          keyOf(book).filter(k => lines.some(x => x.colour === k.c)).map(k => h('button', {
+            type: 'button', 'aria-pressed': String(page.only === k.c), style: `--postit:${POSTITS[k.c]}`,
+            onclick: () => { page.only = page.only === k.c ? '' : k.c; render(); }
+          }, k.name))),
         lines.length
-          ? h('div', { class: 'lines' }, lines.map(x => quote(x, false)))
+          ? h('div', { class: 'lines' }, (lines.some(x => x.colour === page.only) ? lines.filter(x => x.colour === page.only) : lines).map(x => quote(x, false)))
           : h('p', { class: 'soft' }, 'Keep a line you love. Reading it again will pull you back in.'),
         page.adding
           ? passageForm(book, page, () => { page.adding = false; })
           : h('button', { class: 'ghost wide', onclick: () => { page.adding = true; render(); } }, '+ Keep a line'),
+        h('h2', {}, 'Post-its to hunt for'),
+        huntKey(book),
+        h('p', { class: 'soft small' }, 'Tap a square to match your own post-its.'),
+        h('button', { class: 'link center', onclick: () => push({ name: 'keys' }) }, 'Paste colour keys'),
         h('details', { class: 'card', open: page.edit, ontoggle: e => { page.edit = e.target.open; } },
           h('summary', {}, 'Details, pages and cover'), form))
     ];
@@ -2388,7 +2456,7 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, feel: feelPage, help: helpPage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
+    read: readPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {

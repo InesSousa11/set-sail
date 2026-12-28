@@ -1,5 +1,5 @@
 // Lets the app open with no internet. Online it always fetches the newest files.
-const CACHE = 'set-sail-v16';
+const CACHE = 'set-sail-v17';
 const FILES = [
   './', 'index.html', 'styles.css', 'content.js', 'voyages.js', 'store.js', 'film.js', 'map.js', 'covers.js', 'icons.js', 'cozy.js', 'app.js', 'manifest.webmanifest',
   'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',

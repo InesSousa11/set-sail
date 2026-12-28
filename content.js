@@ -37,6 +37,16 @@ const STARTERS = [
   ['Languages', 'globe with meridians', 'mind'], ['Running', 'person running', 'movement'], ['Swimming', 'person swimming', 'movement'], ['Gardening', 'potted plant', 'hands']
 ];
 
+// Post-it colours, and what each can mean when you hunt for lines. A book can have its own key.
+const POSTITS = { yellow: '#ffe069', pink: '#ffa9c8', orange: '#ffb26b', green: '#b4e07f', blue: '#9ecdf5', purple: '#cdb5f2', red: '#ff958b' };
+const DEFAULT_KEY = [
+  ['yellow', 'Wise', 'A line you want to carry with you.'],
+  ['pink', 'Swoon', 'Love and longing: what you wish would happen to you.'],
+  ['orange', 'Made me laugh', 'Banter, wit, a perfect comeback.'],
+  ['blue', 'Broke my heart', 'Loss and tenderness: the lines that ache.'],
+  ['green', 'Beautiful words', 'A sentence so good you read it twice.']
+];
+
 const GOALS = [
   {
     id: 'piano', name: 'Piano', place: 'Piano Cove', art: 'piano', dream: 'Become a great pianist', media: 'video',
