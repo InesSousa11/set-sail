@@ -638,20 +638,38 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .tracker .cal-head h2 { flex: 1; font-size: 24px; }
 .cal-head button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: #fff; font-size: 20px; line-height: 1; }
 .cal-head button:disabled { opacity: .3; }
-/* the calendar is a shelf for each week, like Book Island's */
-.cal { display: flex; flex-direction: column; }
-.cal-names, .week, .ledge { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0 5px; }
+/* a square for each day, darker the more you read, with the books inside */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .cal-day-name { font-size: 11px; font-weight: 700; color: var(--soft); text-align: center; }
-.week { align-items: end; padding-top: 20px; }
-.day { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 0 2px; border: 0; background: none; font-size: 11.5px; font-weight: 600; color: var(--ink); }
-.day-number { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 11px; }
-.day.today .day-number { background: var(--cta); color: #fff; }
-.day.later { color: #c3b6ad; }
-.ledge { align-items: center; height: 15px; margin: 0 -4px; padding: 0 4px; border-radius: 2px; background: #fff; box-shadow: 0 16px 20px -7px rgba(105, 62, 30, .46), 0 7px 10px -2px rgba(105, 62, 30, .24); }
-.ledge i { height: 5px; }
-.ledge i.on { border-radius: 3px; background: var(--orange); }
-.day-covers { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; }
-.day-covers .flame { position: absolute; left: 50%; bottom: 4px; width: 22px; height: 22px; transform: translateX(-50%); color: var(--cta); }
+.day { display: flex; flex-direction: column; align-items: center; min-width: 0; aspect-ratio: 5 / 7; padding: 3px 0 5px; border: 0; border-radius: 12px; font-size: 11px; font-weight: 600; color: var(--ink); }
+.s0 { background: #f0e6df; }
+.s1 { background: #fbd9c4; }
+.s2 { background: #f5ae86; }
+.s3 { background: #e67b43; }
+.s4 { background: #b0441a; }
+.day.s3, .day.s4 { color: #fff; }
+.day.later { background: transparent; color: #c3b6ad; cursor: default; opacity: 1; }
+.day.picked { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+.day-number { line-height: 1.4; }
+.day-covers { position: relative; display: block; width: 48%; aspect-ratio: 2 / 3; margin: auto 0; }
+.day-covers.several { width: 58%; }
+.day-covers .flame { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); color: var(--cta); }
+.day.s3 .flame, .day.s4 .flame { color: #fff; }
+.cal-key { display: flex; justify-content: flex-end; align-items: center; gap: 5px; font-size: 11.5px; color: var(--soft); }
+.cal-key i { width: 15px; height: 15px; border-radius: 4px; }
+.day-shelf { display: flex; flex-direction: column; margin-top: 6px; }
+.day-shelf header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tracker .day-shelf h3 { margin: 0; font-size: 15px; color: #7a4f33; }
+.day-books { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 16px; align-items: end; min-height: 108px; padding: 12px 8px 0; }
+.day-books .none { grid-column: 1 / -1; align-self: center; text-align: center; }
+.day-book { justify-self: center; padding: 0; border: 0; background: none; line-height: 0; }
+.day-book .mini-cover { height: 96px; max-width: 72px; box-shadow: 3px 3px 8px rgba(80, 50, 30, .28); }
+.day-book .mini-cover.blank { width: 64px; font-size: 20px; }
+.day-ledge { height: 16px; margin: 0 -2px; border-radius: 2px; background: #fff; box-shadow: 0 18px 22px -7px rgba(105, 62, 30, .42), 0 7px 11px -2px rgba(105, 62, 30, .22); }
+.day-names { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 16px; padding: 14px 8px 0; font-size: 11px; line-height: 1.35; text-align: center; }
+.day-names > div { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.day-names b { font-weight: 600; overflow-wrap: anywhere; }
+.day-names .link { margin-top: auto; padding: 2px 6px; font-size: 11px; }
 .mini-cover { display: block; flex: none; width: auto; height: 46px; max-width: 34px; object-fit: contain; box-shadow: 1px 2px 4px rgba(80, 50, 30, .32); }
 .mini-cover.blank { display: grid; place-items: center; width: 31px; color: #fff; font-size: 13px; font-weight: 700; }
 .day-slot { position: absolute; }

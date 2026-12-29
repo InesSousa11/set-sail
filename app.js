@@ -2028,14 +2028,14 @@
   const miniCover = book => (book.cover ? h('img', { class: 'mini-cover', src: book.cover, alt: '' })
     : h('span', { class: 'mini-cover blank', style: `background:${colourOf(book)}` }, book.title.slice(0, 1)));
 
-  // Books read the same day step down one diagonal, however many; a lone one is a little smaller.
+  // Books read the same day step down one diagonal, however many.
   function dayStack(books) {
     const n = books.length;
-    const size = n === 1 ? 0.8 : [0, 0, 0.72, 0.64, 0.58][n] || 0.54;
+    const size = n === 1 ? 1 : [0, 0, 0.74, 0.64, 0.58][n] || 0.54;
     return books.map((book, i) => {
       const step = n === 1 ? 0 : (1 - size) / (n - 1);
-      const left = n === 1 ? (1 - size) / 2 : i * step;
-      const top = n === 1 ? 1 - size : i * step;
+      const left = i * step;
+      const top = i * step;
       return h('span', { class: 'day-slot', style: `left:${left * 100}%;top:${top * 100}%;width:${size * 100}%;height:${size * 100}%` }, miniCover(book));
     });
   }
@@ -2127,34 +2127,56 @@
       h('p', {}, h('span', {}, label), h('b', {}, `${done} of ${plural(goal, word)}`)),
       bar(done / goal));
 
-    // one day: its number, and the books read standing under it
+    // the darker the square, the more you read that day
+    const shade = amount => (amount >= 50 ? 4 : amount >= 25 ? 3 : amount >= 10 ? 2 : 1);
+    const inMonth = day => dates.find(d => dayNumber(d.getTime()) === day);
+    // the day whose books stand below: the one you pressed, or today, or the last day read that month
+    const picked = inMonth(page.day) ? page.day : inMonth(today) ? today
+      : dates.map(d => dayNumber(d.getTime())).filter(d => days.has(d)).pop();
     const cell = date => {
       const day = dayNumber(date.getTime());
       const list = booksOf(day);
       const done = days.has(day);
-      const press = day === today || (done && day < today);
-      return {
-        done,
-        node: h(press ? 'button' : 'span', {
-          class: `day${done ? ' done' : ''}${day === today ? ' today' : ''}${day > today ? ' later' : ''}`,
-          type: press ? 'button' : null,
-          'aria-label': `${date.getDate()} ${monthName}${done ? `, read${list.length ? `: ${list.map(x => x.book.title).join(', ')}` : ''}` : ''}`,
-          onclick: press ? () => open(day) : null
-        },
-          h('span', { class: 'day-number' }, date.getDate()),
-          h('span', { class: 'day-covers' }, list.length ? dayStack(list.map(x => x.book)) : done && flame()))
-      };
+      const amount = list.reduce((sum, x) => sum + x.pages, 0);
+      const later = day > today;
+      return h('button', {
+        type: 'button',
+        class: `day s${done ? shade(amount) : 0}${done ? ' done' : ''}${day === today ? ' today' : ''}${day === picked ? ' picked' : ''}${later ? ' later' : ''}`,
+        disabled: later,
+        'aria-pressed': String(day === picked),
+        'aria-label': `${date.getDate()} ${monthName}${done ? `, read${list.length ? `: ${list.map(x => x.book.title).join(', ')}` : ''}${amount ? `, ${plural(amount, 'page')}` : ''}` : ''}`,
+        onclick: () => { page.day = day; render(); }
+      },
+        h('span', { class: 'day-number' }, date.getDate()),
+        h('span', { class: `day-covers${list.length > 1 ? ' several' : ''}` }, list.length ? dayStack(list.map(x => x.book)) : done && flame()));
     };
-    const empty = () => ({ done: false, node: h('span', {}) });
-    const cells = [...Array.from({ length: (first.getDay() + 6) % 7 }, empty), ...dates.map(cell)];
-    while (cells.length % 7) cells.push(empty());
-    // each week stands on its own ledge, marked under the days you read
-    const weeks = [];
-    for (let i = 0; i < cells.length; i += 7) {
-      const week = cells.slice(i, i + 7);
-      weeks.push(h('div', { class: 'week' }, week.map(c => c.node)),
-        h('div', { class: 'ledge', 'aria-hidden': 'true' }, week.map(c => h('i', { class: c.done ? 'on' : '' }))));
-    }
+
+    const dayShelf = day => {
+      const date = inMonth(day);
+      const list = booksOf(day);
+      const amount = list.reduce((sum, x) => sum + x.pages, 0);
+      const rows = [];
+      for (let i = 0; i < Math.max(1, list.length); i += 4) {
+        const row = list.slice(i, i + 4);
+        rows.push(
+          h('div', { class: 'day-books' }, row.length
+            ? row.map(x => h('button', { type: 'button', class: 'day-book', 'aria-label': `Open ${x.book.title}`, onclick: () => openBook(x.book) }, miniCover(x.book)))
+            : h('p', { class: 'soft none' }, days.has(day) ? 'You marked this day as read.' : 'Nothing that day.')),
+          h('div', { class: 'day-ledge' }),
+          row.length > 0 && h('div', { class: 'day-names' }, row.map(x => h('div', {},
+            h('b', {}, x.book.title),
+            h('span', { class: 'soft' }, x.pages ? plural(x.pages, 'page') : 'Read'),
+            h('button', {
+              type: 'button', class: 'link',
+              onclick: () => { if (confirm(`Remove this day’s reading of “${x.book.title}”?`)) { unread(x.book, d => d === day); render(); } }
+            }, 'Remove')))));
+      }
+      return h('div', { class: 'day-shelf' },
+        h('header', {},
+          h('h3', {}, date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
+          h('p', { class: 'soft small' }, amount ? plural(amount, 'page') : days.has(day) ? 'Read' : 'No reading')),
+        rows);
+    };
 
     const reading = readingNow();
     const logSheet = () => {
@@ -2183,21 +2205,6 @@
         }
       }, `From ${monthName}’s calendar`),
       h('button', { type: 'button', class: 'cta', onclick: () => { if (askToRemove(book)) { removeBook(book); close(); } } }, 'From my library too'));
-    const daySheet = day => {
-      const date = dates.find(d => dayNumber(d.getTime()) === day) || now;
-      const list = booksOf(day);
-      return popUp(date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), close,
-        list.map(x => h('div', { class: 'log-book' },
-          miniCover(x.book),
-          h('div', {}, h('b', {}, x.book.title), h('p', { class: 'soft small' }, x.pages ? plural(x.pages, 'page') : 'Read'),
-            h('button', {
-              type: 'button', class: 'link',
-              onclick: () => { if (confirm(`Remove this day’s reading of “${x.book.title}”?`)) { unread(x.book, d => d === day); render(); } }
-            }, 'Remove')))),
-        !list.length && h('p', { class: 'soft' }, days.has(day) ? 'You marked this day as read.' : 'Nothing yet today.'),
-        day === today && h('button', { type: 'button', class: 'cta', onclick: () => open('log') }, 'Log today’s reading'));
-    };
-
     return [
       pageHead('Reading calendar'),
       h('div', { class: 'pad tracker' },
@@ -2222,8 +2229,11 @@
             h('button', { type: 'button', 'aria-label': 'Month before', onclick: () => turnMonth(-1) }, '‹'),
             h('button', { type: 'button', 'aria-label': 'Month after', disabled: month >= now.getFullYear() * 12 + now.getMonth(), onclick: () => turnMonth(1) }, '›')),
           h('div', { class: 'cal' },
-            h('div', { class: 'cal-names' }, ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(letter => h('span', { class: 'cal-day-name' }, letter))),
-            weeks)),
+            ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(letter => h('span', { class: 'cal-day-name' }, letter)),
+            Array.from({ length: (first.getDay() + 6) % 7 }, () => h('span', {})),
+            dates.map(cell)),
+          h('div', { class: 'cal-key' }, 'Fewer pages', [0, 1, 2, 3, 4].map(n => h('i', { class: `s${n}` })), 'More'),
+          picked !== undefined && dayShelf(picked)),
         tally.size > 0 && h('section', { class: 'month-books' },
           h('h2', {}, `Your books in ${monthName}`),
           [...tally].sort((a, b) => b[1].days - a[1].days).map(([book, sum]) => h('div', { class: 'month-row' },
@@ -2234,7 +2244,6 @@
         ),
       page.sheet === 'log' && logSheet(),
       page.sheet === 'goals' && popUp('Reading goals', close, goalsForm(close)),
-      typeof page.sheet === 'number' && daySheet(page.sheet),
       page.sheet && page.sheet.remove && findBook(page.sheet.remove) && removeSheet(findBook(page.sheet.remove))
     ];
   }
