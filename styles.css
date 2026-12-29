@@ -614,29 +614,30 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 @keyframes streak-pop { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.5); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 85% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -60%) scale(.96); } }
 .streak-pop .goal-met { margin-top: 6px; color: var(--accent); }
 /* the reading calendar */
-.tracker { gap: 12px; }
-.tracker .card { margin: 0; padding: 14px; gap: 12px; }
+.tracker { gap: 16px; }
 .tracker h2 { font-size: 16px; color: #7a4f33; }
-.tracker .card, .streak-card, .stat, .cal-head button, .month-row .pop-close { box-shadow: 0 3px 8px rgba(120, 70, 40, .11); }
-.cal-top { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.streak-card { grid-row: span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 14px 8px; border-radius: 22px; background: #fff; text-align: center; }
-.streak-label { font-size: 13px; font-weight: 700; }
-.streak-count { display: flex; align-items: center; gap: 6px; }
-.streak-count .flame { width: 40px; height: 40px; color: #d9ccc3; }
-.streak-card.lit .flame { color: var(--cta); }
-.streak-count b { font-size: 52px; line-height: 1.1; }
-.stat { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 11px 14px; border-radius: 20px; background: #fff; }
-.stat span { font-size: 11.5px; font-weight: 600; line-height: 1.3; color: var(--soft); }
-.stat b { font-size: 26px; line-height: 1.2; }
-.tracker .goals { flex-direction: row; align-items: center; }
-.goal-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.tracker .card.today { display: flex; flex-direction: column; gap: 9px; margin: 0; padding: 16px 18px 18px; box-shadow: 0 3px 10px rgba(120, 70, 40, .12); }
+.today-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.today-count { display: flex; align-items: baseline; gap: 8px; }
+.today-count b { font-size: 46px; line-height: 1; }
+.today-count span { font-size: 15px; font-weight: 600; color: var(--soft); }
+.today-bar { height: 16px; overflow: hidden; border-radius: 8px; background: #f0e6df; }
+.today-bar span { display: block; height: 100%; border-radius: 8px; background: var(--orange); }
+.today.reached .today-bar span { background: var(--cta); }
+.today-left { font-size: 13.5px; font-weight: 600; }
+.today.reached .today-left { color: var(--accent); }
+.today .cta { min-height: 48px; margin-top: 4px; font-size: 15px; }
 .goal-row-line { display: flex; flex-direction: column; gap: 4px; }
 .goal-row-line p { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .goal-edit { flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--peach); font-size: 12.5px; font-weight: 600; }
-.calendar { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.calendar { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
 .cal-head { display: flex; align-items: center; gap: 8px; }
 .tracker .cal-head h2 { flex: 1; font-size: 24px; }
-.cal-head button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: #fff; font-size: 20px; line-height: 1; }
+.cal-head button { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: #fff; box-shadow: 0 3px 8px rgba(120, 70, 40, .11); font-size: 20px; line-height: 1; }
+.streak-pill { flex: none; display: flex; align-items: center; gap: 4px; height: 34px; margin-right: 4px; padding: 0 12px 0 9px; border-radius: 17px; background: #fff; box-shadow: 0 3px 8px rgba(120, 70, 40, .11); font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.streak-pill .flame { width: 18px; height: 18px; color: #d9ccc3; }
+.streak-pill.lit .flame { color: var(--cta); }
+.streak-pill b { font-size: 15px; color: var(--ink); }
 .cal-head button:disabled { opacity: .3; }
 /* a square for each day, darker the more you read, with the books inside */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
@@ -651,34 +652,48 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .day.later { background: transparent; color: #c3b6ad; cursor: default; opacity: 1; }
 .day.picked { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
 .day-number { line-height: 1.4; }
+.day.today .day-number { padding: 0 5px; border-radius: 8px; background: var(--ink); color: #fff; }
 .day-covers { position: relative; display: block; width: 48%; aspect-ratio: 2 / 3; margin: auto 0; }
 .day-covers.several { width: 58%; }
 .day-covers .flame { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); color: var(--cta); }
 .day.s3 .flame, .day.s4 .flame { color: #fff; }
 .cal-key { display: flex; justify-content: flex-end; align-items: center; gap: 5px; font-size: 11.5px; color: var(--soft); }
 .cal-key i { width: 15px; height: 15px; border-radius: 4px; }
-.day-shelf { display: flex; flex-direction: column; margin-top: 6px; }
-.day-shelf header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.tracker .day-shelf h3 { margin: 0; font-size: 15px; color: #7a4f33; }
-.day-books { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 16px; align-items: end; min-height: 108px; padding: 12px 8px 0; }
-.day-books .none { grid-column: 1 / -1; align-self: center; text-align: center; }
-.day-book { justify-self: center; padding: 0; border: 0; background: none; line-height: 0; }
-.day-book .mini-cover { height: 96px; max-width: 72px; box-shadow: 3px 3px 8px rgba(80, 50, 30, .28); }
-.day-book .mini-cover.blank { width: 64px; font-size: 20px; }
-.day-ledge { height: 16px; margin: 0 -2px; border-radius: 2px; background: #fff; box-shadow: 0 18px 22px -7px rgba(105, 62, 30, .42), 0 7px 11px -2px rgba(105, 62, 30, .22); }
-.day-names { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 16px; padding: 14px 8px 0; font-size: 11px; line-height: 1.35; text-align: center; }
-.day-names > div { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
-.day-names b { font-weight: 600; overflow-wrap: anywhere; }
-.day-names .link { margin-top: auto; padding: 2px 6px; font-size: 11px; }
+.day { position: relative; }
+.day.fin { box-shadow: 0 0 0 2px #e7a52a, 0 0 12px 3px rgba(231, 165, 42, .5); }
+.day.fin.picked { box-shadow: 0 0 0 2px #e7a52a, 0 0 0 4px var(--bg), 0 0 0 6px var(--ink); }
+.day.fin::before { content: ''; position: absolute; left: -3px; top: -3px; width: 4px; height: 4px; border-radius: 2px; background: var(--cta); box-shadow: 10px -3px 0 #4f8a62, -2px 14px 0 #e7a52a, 4px 62px 0 #2f8f8a; }
+.star { width: 16px; height: 16px; color: #e7a52a; }
+.fin-star { position: absolute; top: -9px; right: -8px; z-index: 6; line-height: 0; animation: star-pop .7s ease both; }
+.fin-star .star { width: 22px; height: 22px; filter: drop-shadow(0 1px 2px rgba(80, 50, 30, .4)); }
+@keyframes star-pop { 0% { transform: scale(0) rotate(-70deg); } 70% { transform: scale(1.3) rotate(12deg); } 100% { transform: none; } }
+.key-fin { display: flex; align-items: center; gap: 4px; margin-right: auto; }
+.day-info { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding: 12px 16px; border-radius: 18px; background: #fff; box-shadow: 0 3px 10px rgba(120, 70, 40, .12); }
+.day-info b { font-size: 13.5px; }
+.day-info > span { font-size: 15px; font-weight: 700; color: var(--accent); }
+.day-info p { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 13.5px; font-weight: 600; }
+.day-info p .star { flex: none; }
+/* the month's books: a bar for the pages, the book on the shelf, its days on the ledge */
+.month-stats { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; }
+.figures b { display: block; font-size: 30px; line-height: 1.2; }
+.figures span { font-size: 11.5px; font-weight: 600; color: var(--soft); }
+.mb-shelf { display: flex; flex-direction: column; }
+.mb-row, .mb-ledge { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 16px; }
+.mb-row { align-items: end; padding: 0 8px; }
+.mb-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; padding: 0; border: 0; background: none; }
+.mb-value { font-size: 12.5px; font-weight: 700; }
+.mb-bar { width: 24px; margin: 3px 0 8px; border-radius: 7px 7px 3px 3px; background: var(--orange); }
+.mb-cover { position: relative; line-height: 0; }
+.mb-cover .mini-cover { height: 90px; max-width: 66px; box-shadow: 3px 3px 8px rgba(80, 50, 30, .28); }
+.mb-cover .mini-cover.blank { width: 60px; font-size: 20px; }
+.mb-ledge { height: 24px; margin: 0 -2px; padding: 0 10px; align-items: center; border-radius: 2px; background: #fff; box-shadow: 0 18px 22px -7px rgba(105, 62, 30, .42), 0 7px 11px -2px rgba(105, 62, 30, .22); font-size: 11.5px; font-weight: 700; color: #7a4f33; text-align: center; }
+.year-goal { margin-top: 8px; }
 .mini-cover { display: block; flex: none; width: auto; height: 46px; max-width: 34px; object-fit: contain; box-shadow: 1px 2px 4px rgba(80, 50, 30, .32); }
 .mini-cover.blank { display: grid; place-items: center; width: 31px; color: #fff; font-size: 13px; font-weight: 700; }
 .day-slot { position: absolute; }
 .day-slot .mini-cover { position: absolute; left: 50%; bottom: 0; width: auto; height: auto; max-width: 100%; max-height: 100%; transform: translateX(-50%); }
 .day-slot .mini-cover.blank { width: 100%; height: 100%; font-size: 11px; }
-.month-books { display: flex; flex-direction: column; gap: 18px; margin-top: 20px; }
-.month-row .pop-close { background: #fff; }
-.month-row { display: flex; align-items: center; gap: 10px; }
-.month-row .log-book { flex: 1; min-width: 0; }
 .log-book { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
 .log-book .mini-cover { height: 60px; max-width: 44px; }
 .log-book .mini-cover.blank { width: 40px; }
