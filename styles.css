@@ -664,10 +664,25 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .pop-head h2 { flex: 1; min-width: 0; font-size: 17px; }
 .pop-close { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: #f6efea; font-weight: 700; }
 .goals-form { display: flex; flex-direction: column; gap: 12px; }
-.page-turn { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
-.book-view .page-turn { justify-content: center; font-size: 14px; }
-.page-turn input[type="number"] { width: 78px; min-height: 42px; margin: 0; padding: 0 8px; border-radius: 14px; text-align: center; font-size: 16px; }
-.page-turn button { min-height: 42px; padding: 0 17px; border: 0; border-radius: 21px; background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 600; }
+.page-turn { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.page-turn input[type="number"] { width: 130px; min-height: 44px; margin: 0; padding: 0 12px; border-radius: 16px; text-align: center; font-size: 16px; font-weight: 600; -moz-appearance: textfield; appearance: textfield; }
+.page-turn input::-webkit-inner-spin-button, .page-turn input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.page-turn input::placeholder { font-weight: 400; color: var(--soft); }
+.page-turn button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 22px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; }
+.page-turn button:disabled { opacity: .3; }
+.page-hint { width: 100%; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.page-hint:empty { display: none; }
+/* the pop-up asks one thing: which page */
+.log-one { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.log-one > .mini-cover, .pick-books .mini-cover { height: 126px; max-width: 92px; }
+.log-one > .mini-cover.blank, .pick-books .mini-cover.blank { width: 84px; font-size: 30px; }
+.log-one b { font-size: 16px; overflow-wrap: anywhere; }
+.pick-books { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 16px; margin-bottom: 4px; }
+.pick-books button { padding: 0; border: 0; background: none; opacity: .38; line-height: 0; }
+.pick-books button[aria-pressed="true"] { opacity: 1; outline: 3px solid var(--cta); outline-offset: 4px; }
+.pop-card .page-turn { flex-direction: column; align-items: stretch; gap: 10px; }
+.pop-card .page-turn input[type="number"] { width: 100%; min-height: 62px; font-size: 28px; }
+.pop-card .page-turn button { min-height: 54px; border-radius: 20px; background: var(--cta); font-size: 17px; }
 
 /* the one you take down */
 .bs-out { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: 14px; max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 16px); touch-action: none; }

@@ -1984,33 +1984,42 @@
     setTimeout(() => pop.remove(), 2400);
   }
 
-  // "I read this today", noted even when the page has not moved.
-  function noteRead(book) {
-    const today = dayNumber(Date.now());
-    if (!state.log.some(e => e.bookId === book.id && dayNumber(e.date) === today)) state.log.push({ date: Date.now(), bookId: book.id, pages: 0 });
+  // Only a page further on than where you were, and inside the book, counts as reading.
+  // Says what is wrong with a number, or nothing if it is good.
+  function pageProblem(book, value) {
+    if (value === '') return 'empty';
+    const page = Number(value);
+    if (!Number.isInteger(page) || page <= book.page) return `Choose a page after ${book.page}.`;
+    if (book.pages && page > book.pages) return `This book has ${book.pages} pages.`;
+    return '';
   }
 
-  // "I'm on page …": the quickest way to note what you read.
+  // A page box with a line under it that says why a number will not do.
+  function pageBox(book, label) {
+    const input = h('input', { type: 'number', inputmode: 'numeric', placeholder: 'New page', 'aria-label': label });
+    const hint = h('p', { class: 'page-hint', 'aria-live': 'polite' });
+    return { input, hint, check: () => { const problem = pageProblem(book, input.value); hint.textContent = problem === 'empty' ? '' : problem; return problem; } };
+  }
+
+  // Note the page you have reached. Save wakes up once the page is a new one.
   function pageTurn(book, done) {
-    const input = h('input', { type: 'number', inputmode: 'numeric', min: 0, 'aria-label': `Page you are on in ${book.title}` });
-    input.value = book.page || '';
+    const { input, hint, check } = pageBox(book, `New page in ${book.title}`);
+    const button = h('button', { type: 'submit', disabled: true }, 'Save');
+    input.addEventListener('input', () => { button.disabled = Boolean(check()); });
     return h('form', {
       class: 'page-turn',
+      novalidate: true,
       onsubmit: e => {
         e.preventDefault();
-        if (input.value === '') return;
+        if (pageProblem(book, input.value)) return;
         input.blur();
-        const page = Number(input.value);
-        celebrating(() => (page === book.page ? noteRead(book) : turnTo(book, page)));
+        celebrating(() => turnTo(book, Number(input.value)));
         save();
         if (book.pages && book.page >= book.pages && confirm(`Finished “${book.title}”?`)) { finishBook(book); return; }
         if (done) done();
         render();
       }
-    },
-      h('span', {}, 'I’m on page'),
-      input,
-      h('button', { type: 'submit' }, 'Save'));
+    }, input, button, hint);
   }
 
   /* ---------- the reading calendar ---------- */
@@ -2099,11 +2108,22 @@
       bar(done / goal));
 
     const reading = readingNow();
-    const logSheet = () => popUp('Today’s reading', close,
-      reading.map(book => h('div', { class: 'log-book' },
-        miniCover(book),
-        h('div', {}, h('b', {}, book.title), pageTurn(book, reading.length === 1 ? () => { page.sheet = null; } : null)))),
-      h('p', { class: 'soft small' }, reading.length ? 'Saving the page you were already on still counts as reading it today.' : 'Start a book on your island, then note your pages here.'));
+    const logSheet = () => {
+      const chosen = reading.find(book => book.id === page.pick) || reading[0];
+      if (!chosen) return popUp('Today’s reading', close, h('p', { class: 'soft' }, 'Start a book on your island, then note your pages here.'));
+      const several = reading.length > 1;
+      return popUp('What page are you on?', close,
+        h('div', { class: 'log-one' },
+          // more than one book: tap the cover you mean
+          several
+            ? h('div', { class: 'pick-books', role: 'group', 'aria-label': 'Which book' }, reading.map(book => h('button', {
+              type: 'button', 'aria-label': book.title, 'aria-pressed': String(book === chosen), onclick: () => { page.pick = book.id; render(); }
+            }, miniCover(book))))
+            : miniCover(chosen),
+          h('b', {}, chosen.title),
+          h('p', { class: 'soft small' }, chosen.pages ? `You were on page ${chosen.page} of ${chosen.pages}` : `You were on page ${chosen.page}`)),
+        pageTurn(chosen, () => { page.sheet = null; }));
+    };
     const daySheet = day => {
       const date = dates.find(d => dayNumber(d.getTime()) === day) || now;
       const list = booksOf(day);
@@ -2416,7 +2436,7 @@
     const minutes = Math.min(240, Math.max(1, Math.round((Date.now() - state.reading.start) / 60000)));
     state.reading = null;
     celebrating(() => {
-      if (Number(reached) > 0) turnTo(book, Number(reached));
+      if (!pageProblem(book, reached)) turnTo(book, Number(reached));
       state.sessions.unshift({
         id: Store.uid(), date: Date.now(), goalId: 'reading', questId: 'read', title: `Read ${book.title}`,
         story: `You read ${book.title} for ${duration(minutes)}.`, minutes, note: '', feeling: '', bookId: book.id
@@ -2437,9 +2457,9 @@
       save();
     }
     keepAwake();
-    const reached = h('input', { type: 'number', inputmode: 'numeric', min: 0 });
-    reached.value = page.reached ?? (book.page || '');
-    reached.addEventListener('input', () => { page.reached = reached.value; });
+    const { input: reached, hint: reachedHint, check: checkReached } = pageBox(book, 'Page you reached (optional)');
+    reached.value = page.reached ?? '';
+    reached.addEventListener('input', () => { page.reached = reached.value; checkReached(); });
 
     return [
       nookHeader(),
@@ -2450,7 +2470,8 @@
         page.ending
           ? [
             h('label', {}, 'Page you reached (optional)', reached),
-            h('button', { class: 'cta', onclick: () => endReading(book, reached.value) }, 'Save my reading'),
+            reachedHint,
+            h('button', { class: 'cta', onclick: () => { if (reached.value === '' || !checkReached()) endReading(book, reached.value); } }, 'Save my reading'),
             h('button', { class: 'ghost wide', onclick: () => { if (confirm(`Finished “${book.title}”?`)) endReading(book, reached.value, true); } }, 'I finished the book'),
             h('button', { class: 'link center', onclick: () => { page.ending = false; render(); } }, 'Not done yet')
           ]
