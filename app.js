@@ -1875,8 +1875,8 @@
       entry.seen = entry.seen || seen;
       days.get(day).set(id, entry);
     };
-    state.log.forEach(e => add(e.date, e.bookId, e.pages, e.pages === 0));
-    state.sessions.forEach(s => { if (s.questId === 'read' && s.bookId) add(s.date, s.bookId, 0, true); });
+    state.log.forEach(e => { if (findBook(e.bookId)) add(e.date, e.bookId, e.pages, e.pages === 0); });
+    state.sessions.forEach(s => { if (s.questId === 'read' && findBook(s.bookId)) add(s.date, s.bookId, 0, true); });
     days.forEach((books, day) => {
       books.forEach((entry, id) => {
         if (entry.pages <= 0 && !entry.seen) books.delete(id);
@@ -1891,7 +1891,7 @@
   function readingDays() {
     const days = new Set(Object.keys(state.marked).map(Number));
     booksByDay().forEach((books, day) => days.add(day));
-    state.sessions.forEach(s => { if (s.questId === 'read') days.add(dayNumber(s.date)); });
+    state.sessions.forEach(s => { if (s.questId === 'read' && (!s.bookId || findBook(s.bookId))) days.add(dayNumber(s.date)); });
     return days;
   }
 
@@ -2037,19 +2037,27 @@
         content));
   }
 
-  // Takes today's reading of a book back, page and all, for when it was a mistake.
-  function unread(book) {
-    const today = dayNumber(Date.now());
-    const mine = e => e.bookId === book.id && dayNumber(e.date) === today;
+  // Takes a book's reading off some days of the calendar, page and all.
+  function unread(book, onDays) {
+    const mine = e => e.bookId === book.id && onDays(dayNumber(e.date));
     const pages = state.log.filter(mine).reduce((sum, e) => sum + e.pages, 0);
-    const back = book.status === 'reading' && pages > 0 ? Math.max(0, book.page - pages) : book.page;
-    if (!confirm(`Remove today’s reading of “${book.title}”?${back !== book.page ? ` You go back to page ${back}.` : ''}`)) return;
+    const back = book.status !== 'read' && pages > 0 ? Math.max(0, book.page - pages) : book.page;
     state.log = state.log.filter(e => !mine(e));
-    state.sessions = state.sessions.filter(s => !(s.questId === 'read' && s.bookId === book.id && dayNumber(s.date) === today));
+    state.sessions = state.sessions.filter(s => !(s.questId === 'read' && s.bookId === book.id && onDays(dayNumber(s.date))));
     book.page = back;
     save();
-    render();
   }
+
+  // A book leaves for good, with its passages and its days on the calendar.
+  function removeBook(book) {
+    state.books = state.books.filter(b => b.id !== book.id);
+    state.passages = state.passages.filter(p => p.bookId !== book.id);
+    state.log = state.log.filter(e => e.bookId !== book.id);
+    if (state.reading && state.reading.bookId === book.id) state.reading = null;
+    save();
+  }
+
+  const askToRemove = book => confirm(`Remove “${book.title}” from your library? Its passages and calendar days go too.`);
 
   function goalsForm(close) {
     const field = value => {
@@ -2124,6 +2132,16 @@
           h('p', { class: 'soft small' }, chosen.pages ? `You were on page ${chosen.page} of ${chosen.pages}` : `You were on page ${chosen.page}`)),
         pageTurn(chosen, () => { page.sheet = null; }));
     };
+    // off this month's calendar, or out of the library altogether
+    const removeSheet = book => popUp(`Remove ${book.title}?`, close,
+      h('button', {
+        type: 'button', class: 'ghost', onclick: () => {
+          const inMonth = new Set(dates.map(d => dayNumber(d.getTime())));
+          unread(book, day => inMonth.has(day));
+          close();
+        }
+      }, `From ${monthName}’s calendar`),
+      h('button', { type: 'button', class: 'cta', onclick: () => { if (askToRemove(book)) { removeBook(book); close(); } } }, 'From my library too'));
     const daySheet = day => {
       const date = dates.find(d => dayNumber(d.getTime()) === day) || now;
       const list = booksOf(day);
@@ -2131,7 +2149,10 @@
         list.map(x => h('div', { class: 'log-book' },
           miniCover(x.book),
           h('div', {}, h('b', {}, x.book.title), h('p', { class: 'soft small' }, x.pages ? plural(x.pages, 'page') : 'Read'),
-            day === today && h('button', { type: 'button', class: 'link', onclick: () => unread(x.book) }, 'Remove')))),
+            h('button', {
+              type: 'button', class: 'link',
+              onclick: () => { if (confirm(`Remove this day’s reading of “${x.book.title}”?`)) { unread(x.book, d => d === day); render(); } }
+            }, 'Remove')))),
         !list.length && h('p', { class: 'soft' }, days.has(day) ? 'You marked this day as read.' : 'Nothing yet today.'),
         day === today && h('button', { type: 'button', class: 'cta', onclick: () => open('log') }, 'Log today’s reading'));
     };
@@ -2164,7 +2185,7 @@
             Array.from({ length: (first.getDay() + 6) % 7 }, () => h('span', {})),
             dates.map(date => {
               const day = dayNumber(date.getTime());
-              const list = booksOf(day).slice(0, 2);
+              const list = booksOf(day);
               const done = days.has(day);
               const press = day === today || (done && day < today);
               return h(press ? 'button' : 'span', {
@@ -2174,17 +2195,22 @@
                 onclick: press ? () => open(day) : null
               },
                 h('span', {}, date.getDate()),
-                h('span', { class: `day-covers${list.length > 1 ? ' two' : ''}` }, list.length ? list.map(x => miniCover(x.book)) : done && flame()));
+                h('span', { class: `day-covers of-${Math.min(list.length, 4)}` },
+                  list.length ? list.slice(0, list.length > 4 ? 3 : 4).map(x => miniCover(x.book)) : done && flame(),
+                  list.length > 4 && h('span', { class: 'mini-cover more' }, `+${list.length - 3}`)));
             }))),
         tally.size > 0 && h('section', { class: 'card month-books' },
           h('h2', {}, `Your books in ${monthName}`),
-          [...tally].sort((a, b) => b[1].days - a[1].days).map(([book, sum]) => h('button', { type: 'button', class: 'log-book', onclick: () => openBook(book) },
-            miniCover(book),
-            h('span', {}, h('b', {}, book.title), h('span', { class: 'soft small' }, `${plural(sum.days, 'day')}${sum.pages ? ` · ${plural(sum.pages, 'page')}` : ''}`))))),
+          [...tally].sort((a, b) => b[1].days - a[1].days).map(([book, sum]) => h('div', { class: 'month-row' },
+            h('button', { type: 'button', class: 'log-book', onclick: () => openBook(book) },
+              miniCover(book),
+              h('span', {}, h('b', {}, book.title), h('span', { class: 'soft small' }, `${plural(sum.days, 'day')}${sum.pages ? ` · ${plural(sum.pages, 'page')}` : ''}`))),
+            h('button', { type: 'button', class: 'pop-close', 'aria-label': `Remove ${book.title}`, onclick: () => open({ remove: book.id }) }, '✕')))),
         ),
       page.sheet === 'log' && logSheet(),
       page.sheet === 'goals' && popUp('Reading goals', close, goalsForm(close)),
-      typeof page.sheet === 'number' && daySheet(page.sheet)
+      typeof page.sheet === 'number' && daySheet(page.sheet),
+      page.sheet && page.sheet.remove && findBook(page.sheet.remove) && removeSheet(findBook(page.sheet.remove))
     ];
   }
 
@@ -2739,11 +2765,8 @@
         h('button', {
           type: 'button', class: 'link center',
           onclick: () => {
-            if (!confirm(`Remove “${book.title}” and its passages from your library?`)) return;
-            state.books = state.books.filter(b => b.id !== book.id);
-            state.passages = state.passages.filter(p => p.bookId !== book.id);
-            if (state.reading && state.reading.bookId === book.id) state.reading = null;
-            save();
+            if (!askToRemove(book)) return;
+            removeBook(book);
             nav.stack.splice(-2); // back past the book that is gone
             render();
           }
@@ -2783,7 +2806,8 @@
         ],
         book.status === 'want' && h('button', { class: 'cta', onclick: () => { book.status = 'reading'; save(); render(); } }, 'Start reading'),
         book.status === 'read' && ratingPicker(book),
-        flagSection(book, page))
+        flagSection(book, page),
+        h('button', { type: 'button', class: 'link center remove-book', onclick: () => { if (askToRemove(book)) { removeBook(book); pop(); } } }, 'Remove from library'))
     ];
   }
 
