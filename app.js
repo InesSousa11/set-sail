@@ -1853,7 +1853,7 @@
     { id: 'read', label: 'Finished', empty: 'Your first finished story will stand here.' }
   ];
 
-  // The genre buttons: '' is everything, 'other' is a book with no genre.
+  // The genre filter: '' is everything, 'other' is a book with no genre.
   const genreName = id => GENRES[id] || 'Other';
   const inGenre = (book, genre) => !genre || (book.genre || 'other') === genre;
 
@@ -1881,7 +1881,8 @@
   // One shelf. Among the others it shows a single ledge; alone it shows every book on it.
   // `redraw` rebuilds the shelves under the top of the island, which stays as it is.
   function shelfSection(page, shelf, redraw) {
-    const books = booksOn(shelf.id, page.genre);
+    // stars are only given to finished books, so that filter is only used on their shelf
+    const books = booksOn(shelf.id, page.genre).filter(b => !page.stars || String(b.rating) === page.stars);
     const alone = page.only === shelf.id;
     const byStars = state.corner.by === 'stars';
     const show = only => { page.only = only; page.out = ''; page.y = 0; redraw(); window.scrollTo(0, 0); };
@@ -1890,7 +1891,7 @@
     afterRender.push(() => Bookshelf.mount({
       holder,
       books: (alone ? books : books.slice(0, Bookshelf.perShelf)).map(standing),
-      empty: !page.genre ? shelf.empty : page.genre === 'other' ? 'Nothing here yet.' : `No ${genreName(page.genre).toLowerCase()} books here yet.`,
+      empty: page.stars ? 'No finished books match.' : !page.genre ? shelf.empty : page.genre === 'other' ? 'Nothing here yet.' : `No ${genreName(page.genre).toLowerCase()} books here yet.`,
       out: page.out,
       onOut: id => { page.out = id; },
       open: id => push({ name: 'book', id })
@@ -1908,25 +1909,47 @@
       holder);
   }
 
-  // A button for each genre. The ones you have books in come first; the rest are faded.
-  function genreFilter(page, redraw) {
-    const have = new Set(state.books.map(b => b.genre || 'other'));
-    const kinds = [...Object.keys(GENRES), 'other'];
-    const list = ['', ...kinds.filter(id => have.has(id)), ...kinds.filter(id => id !== 'other' && !have.has(id))];
-    const row = h('div', { class: 'lib-genres', role: 'group', 'aria-label': 'Show one genre' });
-    const chips = list.map(id => h('button', {
-      type: 'button', class: id && !have.has(id) ? 'none' : '', 'data-genre': id, 'aria-pressed': String((page.genre || '') === id),
-      onclick: () => {
-        page.genre = page.genre === id ? '' : id;
-        page.out = '';
-        chips.forEach(chip => chip.setAttribute('aria-pressed', String(chip.dataset.genre === (page.genre || ''))));
-        redraw();
-      }
-    }, id ? genreName(id) : 'All'));
-    row.append(...chips);
-    row.addEventListener('scroll', () => { page.chips = row.scrollLeft; }, { passive: true });
-    afterRender.push(() => { row.scrollLeft = page.chips || 0; });
-    return row;
+  const STARS = [['5', '★★★★★'], ['4', '★★★★'], ['3', '★★★'], ['2', '★★'], ['1', '★'], ['-1', 'Hated it']];
+
+  // A pill that opens the phone's own list to choose from.
+  function filterPick(name, options, choose) {
+    const text = h('span', {});
+    const select = h('select', { 'aria-label': name, onchange: () => choose(select.value) },
+      h('option', { value: '' }, `Any ${name.toLowerCase()}`),
+      options.map(([value, label]) => h('option', { value }, label)));
+    const pill = h('label', { class: 'lib-pick' }, text,
+      svg('<path d="M6 9.5l6 6l6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+      select);
+    const show = value => {
+      select.value = value;
+      text.textContent = (options.find(([v]) => v === value) || ['', name])[1];
+      pill.classList.toggle('on', Boolean(value));
+    };
+    return { pill, show };
+  }
+
+  // All, or one genre, or a number of stars, or both.
+  function filterBar(page, redraw) {
+    const kinds = [...Object.keys(GENRES), 'other'].filter(id => state.books.some(b => (b.genre || 'other') === id));
+    if (page.genre && !kinds.includes(page.genre)) page.genre = '';
+    const set = (genre, stars) => {
+      page.genre = genre;
+      page.stars = stars;
+      page.out = '';
+      if (stars && page.only !== 'read') page.only = ''; // only finished books have stars
+      mark();
+      redraw();
+    };
+    const all = h('button', { type: 'button', class: 'lib-all', onclick: () => set('', '') }, 'All');
+    const genre = filterPick('Genre', kinds.map(id => [id, genreName(id)]), value => set(value, page.stars || ''));
+    const stars = filterPick('Stars', STARS, value => set(page.genre || '', value));
+    function mark() {
+      all.setAttribute('aria-pressed', String(!page.genre && !page.stars));
+      genre.show(page.genre || '');
+      stars.show(page.stars || '');
+    }
+    mark();
+    return h('div', { class: 'lib-filters', role: 'group', 'aria-label': 'Show' }, all, genre.pill, stars.pill);
   }
 
   // Comes back to the same spot on a long page.
@@ -1965,7 +1988,7 @@
     const body = h('div', { class: 'lib-body' });
     const draw = () => {
       const listed = (page.query || '').trim() || !state.books.length;
-      const shown = listed ? libraryBody(page) : SHELVES.filter(s => !page.only || s.id === page.only).map(s => shelfSection(page, s, redraw));
+      const shown = listed ? libraryBody(page) : SHELVES.filter(s => (!page.only || s.id === page.only) && (!page.stars || s.id === 'read')).map(s => shelfSection(page, s, redraw));
       body.replaceChildren(...[shown].flat(Infinity).filter(Boolean));
     };
     // only what is under the top changes, so the keyboard stays open and the buttons stay put
@@ -1998,7 +2021,7 @@
         search,
         h('button', { type: 'button', class: 'search-go', 'aria-label': 'Search', onclick: () => search.focus() },
           svg('<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'))),
-      state.books.length > 0 && genreFilter(page, redraw),
+      state.books.length > 0 && filterBar(page, redraw),
       // only ever seen if the island had been put away
       state.paused[goal.id] && h('button', { class: 'link center', onclick: () => { delete state.paused[goal.id]; save(); render(); } }, 'Bring this island back'),
       body);
