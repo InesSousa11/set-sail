@@ -48,7 +48,7 @@ const DEFAULT_KEY = [
   ['orange', 'Made me laugh', 'Banter, wit, a perfect comeback.']
 ];
 
-// What kind of story a book is: it decides how its shelf is decorated.
+// What kind of story a book is: it decides which genre shelf it stands on.
 const GENRES = {
   fantasy: 'Fantasy', romance: 'Romance', dystopia: 'Dystopia', scifi: 'Science fiction', classic: 'Classic',
   mystery: 'Mystery and crime', horror: 'Horror', historical: 'Historical', poetry: 'Poetry', nonfiction: 'Non-fiction'

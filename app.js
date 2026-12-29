@@ -1837,7 +1837,7 @@
     return h('span', { class: 'whole-cover blank', style: `background:${colourOf(book)}` }, h('b', {}, book.title), h('span', {}, book.author));
   }
 
-  /* Three shelves, each with its own little book. */
+  /* Each shelf has its own little book beside its name. */
   const SHELF_ART = {
     reading: ['#2f8f8a', '<g fill="none" stroke="#fff" stroke-width="2.2"><circle cx="20" cy="21" r="5"/><circle cx="33" cy="21" r="5"/><path d="M25 20.5h3"/></g>'],
     want: ['#e4664e', '<g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><circle cx="26" cy="21" r="8.5"/><path d="M26 16v5l4 2.5"/></g>'],
@@ -1848,73 +1848,100 @@
     return svg(`<ellipse cx="23" cy="52" rx="19" ry="3.5" fill="#eadbd0"/><rect x="6" y="3" width="34" height="45" rx="5" fill="${colour}"/><path d="M12 4v36" stroke="#000" stroke-opacity=".14" stroke-width="2"/><path d="M10 40h30v5H11a2.5 2.5 0 0 1-1-5z" fill="#fbf5ec"/><path d="M31 40h6v11l-3-3l-3 3z" fill="#f5a742"/>${mark}`, '0 0 46 56', 'shelf-art');
   };
 
-  const shelves = () => [
-    { id: 'reading', label: 'Reading', books: readingNow() },
-    { id: 'want', label: 'To read', books: state.books.filter(b => b.status === 'want') },
-    { id: 'read', label: 'Read', books: state.books.filter(b => b.status === 'read') }
-  ];
-
   const bookCard = book => h('button', { class: 'book-card', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book) },
     bookFace(book),
     h('b', { class: 'book-title' }, book.title),
     h('span', { class: 'book-author' }, book.author));
 
-  const chevron = way => svg(`<path d="${way === 'left' ? 'M14.5 5l-7 7l7 7' : 'M9.5 5l7 7l-7 7'}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`);
-
-  /* ---------- your shelves: Reading, To read and Read ---------- */
+  /* ---------- your shelves, all on one page ---------- */
 
   const surname = author => (author.trim().split(/\s+/).pop() || '').toLowerCase();
+  const byAuthor = (a, b) => surname(a.author).localeCompare(surname(b.author)) || a.added - b.added;
 
-  // What stands on each shelf, and what its card says when a book comes out.
-  function shelfBooks(which) {
-    const books = which === 'reading' ? readingNow() : state.books.filter(b => b.status === which);
-    if (which === 'read') {
-      const byAuthor = (a, b) => surname(a.author).localeCompare(surname(b.author)) || a.added - b.added;
-      const stars = b => (b.rating === -1 ? -1 : b.rating || 0);
-      books.sort(state.corner.by === 'stars' ? (a, b) => stars(b) - stars(a) || byAuthor(a, b) : byAuthor);
-    }
-    return books.map(b => {
-      const line = passagesOf(b.id)[0];
-      const share = which === 'reading' && b.pages > 0 ? Math.min(1, b.page / b.pages) : null;
-      return {
-        id: b.id, title: b.title, author: b.author, cover: b.cover, colour: colourOf(b), share,
-        stars: which !== 'read' ? '' : b.rating === -1 ? 'Hated it' : b.rating ? '★'.repeat(b.rating) : '',
-        line: line ? `“${line.text.length > 90 ? `${line.text.slice(0, 87)}…` : line.text}”` : '',
-        lineColour: line && line.colour ? POSTITS[line.colour] : '',
-        progress: share === null ? null : () => [bar(share), h('p', { class: 'soft small' }, `Page ${b.page} of ${b.pages}`)]
-      };
-    });
+  const SHELVES = [
+    { id: 'reading', label: 'Currently reading', empty: 'You are not reading anything just now.' },
+    { id: 'want', label: 'Next up', empty: 'Nothing waiting yet.' },
+    { id: 'read', label: 'Finished', empty: 'Your first finished story will stand here.' }
+  ];
+  const shelfName = key => (key.startsWith('genre:') ? GENRES[key.slice(6)] || 'Other stories' : SHELVES.find(s => s.id === key).label);
+
+  // The books on a shelf, in the order they stand. A key is a shelf or 'genre:…'.
+  function booksOn(key) {
+    if (key === 'reading') return readingNow();
+    if (key.startsWith('genre:')) return state.books.filter(b => (b.genre || '') === key.slice(6)).sort(byAuthor);
+    const books = state.books.filter(b => b.status === key);
+    if (key !== 'read') return books;
+    const stars = b => (b.rating === -1 ? -1 : b.rating || 0);
+    return books.sort(state.corner.by === 'stars' ? (a, b) => stars(b) - stars(a) || byAuthor(a, b) : byAuthor);
   }
 
-  const SHELF_NAMES = { reading: 'Reading now', want: 'To read', read: 'Read' };
+  // How a book stands, and what its card says when it comes out.
+  function standing(b) {
+    const line = passagesOf(b.id)[0];
+    const share = b.status === 'reading' && b.pages > 0 ? Math.min(1, b.page / b.pages) : null;
+    return {
+      id: b.id, title: b.title, author: b.author, cover: b.cover, colour: colourOf(b), share,
+      stars: b.status !== 'read' ? '' : b.rating === -1 ? 'Hated it' : b.rating ? '★'.repeat(b.rating) : '',
+      line: line ? `“${line.text.length > 90 ? `${line.text.slice(0, 87)}…` : line.text}”` : '',
+      lineColour: line && line.colour ? POSTITS[line.colour] : '',
+      progress: share === null ? null : () => [bar(share), h('p', { class: 'soft small' }, `Page ${b.page} of ${b.pages}`)]
+    };
+  }
 
-  // One shelf under Book Island's own top buttons.
-  function shelfView(page) {
-    const which = page.shelf || 'reading';
-    const books = shelfBooks(which);
-    const byStars = state.corner.by === 'stars';
+  // One shelf. On the island it shows a single ledge; `whole` shows every book on it.
+  function shelfSection(page, key, whole) {
+    const books = booksOn(key);
+    const shelf = SHELVES.find(s => s.id === key);
     const holder = h('div', { class: 'bs-shelves' });
     afterRender.push(() => Bookshelf.mount({
-      holder, books,
+      holder,
+      books: (whole ? books : books.slice(0, Bookshelf.perShelf)).map(standing),
+      empty: shelf ? shelf.empty : '',
       out: page.out,
       onOut: id => { page.out = id; },
-      open: id => push({ name: 'book', id }),
-      onScroll: y => { page.y = y; },
-      y: page.y
+      open: id => push({ name: 'book', id })
     }));
-    return h('div', { class: 'bs-scene' },
-      h('div', { class: 'bs-top' },
-        h('h2', {}, SHELF_NAMES[which]),
-        which === 'read' && books.length > 1 && h('button', {
-          type: 'button', class: 'bs-sort', 'aria-label': `Arranged by ${byStars ? 'stars' : 'author'}. Press to arrange by ${byStars ? 'author' : 'stars'}`,
-          onclick: () => { state.corner.by = byStars ? 'author' : 'stars'; page.y = 0; page.out = ''; lastRoute = ''; save(); render(); }
-        }, byStars ? 'By stars' : 'By author')),
-      !books.length && h('div', { class: 'bs-none' },
-        h('p', { class: 'soft' }, which === 'reading' ? 'You are not reading anything just now.'
-          : which === 'want' ? 'Nothing waiting yet.' : 'Your first finished story will stand here.'),
-        which === 'reading' && state.books.some(b => b.status === 'want') && h('button', { type: 'button', class: 'cta', onclick: () => { page.shelf = 'want'; page.y = 0; lastRoute = ''; render(); } }, 'Pick your next one'),
-        which === 'want' && h('button', { type: 'button', class: 'ghost', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book')),
+    return h('section', { class: 'bs-section', 'data-shelf': key, 'aria-label': shelfName(key) },
+      !whole && h('div', { class: 'bs-top' },
+        shelf && shelfIcon(key),
+        h('h2', {}, shelfName(key)),
+        books.length > Bookshelf.perShelf && h('button', { type: 'button', class: 'bs-full', 'aria-label': `Full shelf: ${shelfName(key)}`, onclick: () => push({ name: 'shelf', id: key }) },
+          'Full shelf', svg('<path d="M5 12h13M13 6l6 6l-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'))),
       holder);
+  }
+
+  const genreShelves = page => [...Object.keys(GENRES), '']
+    .filter(genre => state.books.some(b => (b.genre || '') === genre))
+    .map(genre => shelfSection(page, `genre:${genre}`));
+
+  // Comes back to the same spot on a long page.
+  function keepPlace(node, page) {
+    const y = page.y;
+    const scrolled = () => {
+      if (!node.isConnected) window.removeEventListener('scroll', scrolled);
+      else page.y = window.scrollY;
+    };
+    window.addEventListener('scroll', scrolled, { passive: true });
+    if (y) requestAnimationFrame(() => window.scrollTo(0, y));
+  }
+
+  // One shelf opened all the way.
+  function shelfPage(page) {
+    const books = booksOn(page.id);
+    const byStars = state.corner.by === 'stars';
+    const lib = h('div', { class: 'lib' },
+      h('header', { class: 'lib-top' },
+        backButton(),
+        h('div', { class: 'lib-name' },
+          h('h1', {}, shelfName(page.id)),
+          h('p', { class: 'soft small' }, `${books.length} ${books.length === 1 ? 'book' : 'books'}`)),
+        page.id === 'read' && books.length > 1 && h('button', {
+          type: 'button', class: 'bs-sort', 'aria-label': `Arranged by ${byStars ? 'stars' : 'author'}. Press to arrange by ${byStars ? 'author' : 'stars'}`,
+          onclick: () => { state.corner.by = byStars ? 'author' : 'stars'; page.y = 0; page.out = ''; save(); render(); }
+        }, byStars ? 'By stars' : 'By author')),
+      shelfSection(page, page.id, true));
+    afterRender.push(() => keepPlace(lib, page));
+    return lib;
   }
 
   // What Book Island shows instead of a shelf: what you searched for, or a first step.
@@ -1941,47 +1968,40 @@
     const minutes = minutesOf(goalSessions('reading'));
     const body = h('div', { class: 'lib-body' });
     const draw = () => {
-      const onShelf = state.books.length > 0 && !(page.query || '').trim();
-      body.replaceChildren(...[onShelf ? shelfView(page) : libraryBody(page)].flat(Infinity).filter(Boolean));
+      const listed = (page.query || '').trim() || !state.books.length;
+      const shown = listed ? libraryBody(page) : page.view === 'genres' ? genreShelves(page) : SHELVES.map(s => shelfSection(page, s.id));
+      body.replaceChildren(...[shown].flat(Infinity).filter(Boolean));
     };
     draw();
 
-    const search = h('input', { type: 'search', placeholder: 'Search your books', 'aria-label': 'Search your books', enterkeyhint: 'search' });
+    const search = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search your books', enterkeyhint: 'search' });
     search.value = page.query || '';
     // typing only redraws the shelves, so the keyboard stays open
     search.addEventListener('input', () => { page.query = search.value; draw(); afterRender.splice(0).forEach(run => run()); });
     search.addEventListener('focus', () => { page.typing = true; });
     search.addEventListener('blur', () => { page.typing = false; });
 
-    return [
-      h('div', { class: 'lib' },
-        h('header', { class: 'lib-top' },
-          backButton(),
-          h('div', { class: 'lib-name' },
-            h('h1', {}, 'Book Island'),
-            h('p', { class: 'soft small' }, [`${read} ${read === 1 ? 'book' : 'books'} read`, count && `${count} kept`, minutes && `${duration(minutes)} by the fire`].filter(Boolean).join(' · '))),
-          h('button', { class: 'round add-book', 'aria-label': 'Add a book', onclick: () => push({ name: 'book', id: '' }) },
-            svg('<path d="M5 4h9a2 2 0 0 1 2 2v3M5 4a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6M5 4v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.5 13v8M13.5 17h8" stroke="#d8632a" stroke-width="2.6" stroke-linecap="round"/>'))),
+    const lib = h('div', { class: 'lib' },
+      h('header', { class: 'lib-top' },
+        backButton(),
+        h('div', { class: 'lib-name' },
+          h('h1', {}, 'Book Island'),
+          h('p', { class: 'soft small' }, [`${read} ${read === 1 ? 'book' : 'books'} read`, count && `${count} kept`, minutes && `${duration(minutes)} by the fire`].filter(Boolean).join(' · '))),
+        h('button', { class: 'round add-book', 'aria-label': 'Add a book', onclick: () => push({ name: 'book', id: '' }) },
+          svg('<path d="M5 4h9a2 2 0 0 1 2 2v3M5 4a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6M5 4v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.5 13v8M13.5 17h8" stroke="#d8632a" stroke-width="2.6" stroke-linecap="round"/>'))),
+      h('div', { class: 'lib-bar' },
+        h('div', { class: 'lib-views', role: 'group', 'aria-label': 'How your books are grouped' }, [['shelves', 'Shelves'], ['genres', 'Genres']].map(([id, label]) => h('button', {
+          type: 'button', 'aria-pressed': String((page.view || 'shelves') === id),
+          onclick: () => { page.view = id; page.query = ''; page.y = 0; page.out = ''; render(); }
+        }, label))),
         h('form', { class: 'lib-search', role: 'search', onsubmit: e => { e.preventDefault(); search.blur(); } },
-          search,
-          h('button', { type: 'button', class: 'search-go', 'aria-label': 'Search', onclick: () => search.focus() },
-            svg('<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'))),
-        h('div', { class: 'shelf-picks', role: 'group', 'aria-label': 'Shelves' }, shelves().map(shelf => h('button', {
-          class: `shelf-pick${shelf.books.length ? '' : ' none'}`, 'data-shelf': shelf.id,
-          'aria-pressed': String((page.shelf || 'reading') === shelf.id),
-          onclick: () => {
-            page.shelf = shelf.id;
-            page.query = '';
-            page.y = 0;
-            page.out = '';
-            lastRoute = '';
-            render();
-          }
-        }, shelfIcon(shelf.id), shelf.books.length > 0 && h('i', { class: 'count' }, shelf.books.length), h('span', {}, shelf.label)))),
-        // only ever seen if the island had been put away
-        state.paused[goal.id] && h('button', { class: 'link center', onclick: () => { delete state.paused[goal.id]; save(); render(); } }, 'Bring this island back'),
-        body)
-    ];
+          svg('<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'),
+          search)),
+      // only ever seen if the island had been put away
+      state.paused[goal.id] && h('button', { class: 'link center', onclick: () => { delete state.paused[goal.id]; save(); render(); } }, 'Bring this island back'),
+      body);
+    afterRender.push(() => keepPlace(lib, page));
+    return [lib];
   }
 
   /* ---------- post-its: what to hunt for while you read ---------- */
@@ -2433,7 +2453,7 @@
         flagSection(book, page),
         h('button', {
           class: 'cta',
-          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading', shelf: 'read' }]; lastRoute = ''; render(); }
+          onclick: () => { nav.tab = 'map'; nav.stack = [{ name: 'goal', id: 'reading' }]; lastRoute = ''; render(); }
         }, 'Put it on my shelf'))
     ];
   }
@@ -2675,7 +2695,7 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
+    read: readPage, shelf: shelfPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {

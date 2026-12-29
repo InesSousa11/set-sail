@@ -3,7 +3,7 @@
 const Bookshelf = (() => {
   'use strict';
 
-  const PER_SHELF = 3;
+  const PER_SHELF = 4;
 
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
@@ -22,7 +22,7 @@ const Bookshelf = (() => {
       : el('span', { class: 'bs-blank' }, el('b', {}, book.title), el('small', {}, book.author)));
 
   /* opts: { holder, books: [{ id, title, author, cover, colour, share, stars, line, lineColour, progress() }],
-             out: the book already off the shelf, onOut(id), open(id), onScroll(y), y } */
+             empty: words for a bare shelf, out: the book already off it, onOut(id), open(id) } */
   function mount(opts) {
     const { holder, books } = opts;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,12 +36,11 @@ const Bookshelf = (() => {
         places.set(book.id, button);
         return el('div', { class: 'bs-place' }, button);
       });
-      holder.append(el('div', { class: 'bs-row' }, standing), el('div', { class: 'bs-plank', 'aria-hidden': 'true' }));
-      // how far along you are, under each book being read
-      if (row.some(b => b.share !== null)) {
-        holder.append(el('div', { class: 'bs-marks', 'aria-hidden': 'true' },
-          row.map(b => (b.share === null ? el('span') : el('div', { class: 'progress' }, el('span', { style: `width:${Math.round(b.share * 100)}%` }))))));
-      }
+      // how far along you are is marked on the ledge, under each book being read
+      const marks = row.map(b => (b.share === null ? el('span') : el('div', { class: 'progress' }, el('span', { style: `width:${Math.round(b.share * 100)}%` }))));
+      holder.append(
+        el('div', { class: 'bs-row' }, row.length ? standing : el('p', { class: 'bs-none' }, opts.empty)),
+        el('div', { class: 'bs-plank', 'aria-hidden': 'true' }, marks));
     }
 
     // where the big book has to be drawn to sit exactly over its place on the shelf
@@ -134,14 +133,7 @@ const Bookshelf = (() => {
     const already = books.find(b => b.id === opts.out);
     if (already) takeOut(already, false);
 
-    const scrolled = () => {
-      if (!holder.isConnected) { window.removeEventListener('scroll', scrolled); return; }
-      opts.onScroll(window.scrollY);
-    };
-    window.addEventListener('scroll', scrolled, { passive: true });
-    // come back to where you were
-    if (opts.y) requestAnimationFrame(() => window.scrollTo(0, opts.y));
   }
 
-  return { mount };
+  return { mount, perShelf: PER_SHELF };
 })();

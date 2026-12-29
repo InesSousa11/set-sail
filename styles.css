@@ -458,27 +458,17 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .lib-name h1 { font-size: 21px; line-height: 1.25; }
 .add-book { flex: none; }
 .add-book svg { width: 24px; height: 24px; }
-.lib-search { display: flex; gap: 10px; }
-.lib .lib-search input { flex: 1; min-width: 0; min-height: 48px; margin: 0; padding: 0 20px; border: 0; border-radius: 24px; background: #f0e3dc; font: inherit; font-size: 16px; color: var(--ink); -webkit-appearance: none; appearance: none; }
-.search-go { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: var(--cta); color: #fff; box-shadow: 0 8px 16px rgba(216, 99, 42, .3); }
-.search-go svg { width: 22px; height: 22px; }
-.shelf-picks { display: flex; justify-content: space-around; gap: 10px; overflow-x: auto; margin: 0 -20px; padding: 6px 20px 2px; scrollbar-width: none; }
-.shelf-picks::-webkit-scrollbar { display: none; }
-.shelf-pick { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 56px; padding: 0; border: 0; background: none; font-size: 11.5px; font-weight: 500; color: var(--soft); white-space: nowrap; }
-.shelf-art { width: 46px; height: 56px; }
-.shelf-pick[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
-.shelf-pick[aria-pressed="true"] .shelf-art { transform: translateY(-4px); }
-.shelf-pick.none .shelf-art { opacity: .45; }
-.count { position: absolute; top: -5px; right: 1px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #fff; box-shadow: 0 2px 6px rgba(120, 70, 40, .2); font: 700 11px/19px Poppins, sans-serif; color: var(--accent); }
+.lib-bar { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 18px; background: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .09); }
+.lib-views { flex: none; display: flex; gap: 2px; }
+.lib-views button { height: 40px; padding: 0 11px; border: 0; border-radius: 13px; background: none; font-size: 13px; font-weight: 600; color: var(--soft); }
+.lib-views button[aria-pressed="true"] { background: var(--peach); color: var(--ink); }
+.lib-search { position: relative; flex: 1; display: flex; min-width: 0; }
+.lib-search svg { position: absolute; left: 11px; top: 12px; width: 16px; height: 16px; color: var(--soft); pointer-events: none; }
+.lib .lib-search input { flex: 1; min-width: 0; width: 100%; min-height: 40px; margin: 0; padding: 0 8px 0 33px; border: 0; border-radius: 13px; background: #f6efea; font: inherit; font-size: 16px; color: var(--ink); -webkit-appearance: none; appearance: none; }
+.shelf-art { flex: none; width: 20px; height: 24px; }
 .lib-body { display: flex; flex-direction: column; gap: 20px; }
-.lib-section { display: flex; flex-direction: column; gap: 12px; }
 .lib-head { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .lib-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; line-height: 1.2; }
-.lib-stars { display: block; font-size: 11px; letter-spacing: 1px; color: #e09a26; }
-.view-all, .arrow { flex: none; height: 36px; border: 0; border-radius: 18px; background: #fff; box-shadow: 0 4px 10px rgba(120, 70, 40, .08); }
-.view-all { padding: 0 14px; font-size: 12.5px; font-weight: 600; }
-.arrow { display: grid; place-items: center; width: 36px; padding: 0; }
-.arrow svg { width: 17px; height: 17px; }
 .book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; justify-items: center; }
 .book-card { flex: none; display: flex; flex-direction: column; gap: 2px; width: 142px; padding: 0; border: 0; background: none; text-align: left; scroll-snap-align: start; }
 .book-title { font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -488,6 +478,7 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .whole-cover { display: block; flex: none; align-self: center; width: auto; height: auto; max-width: 124px; max-height: 190px; margin: 0 auto; }
 .whole-cover.blank { display: flex; flex-direction: column; justify-content: space-between; width: 124px; height: 186px; padding: 12px 10px; color: #fff; font-size: 10.5px; line-height: 1.3; text-align: left; overflow: hidden; }
 .whole-cover.blank b { font-size: 14px; overflow-wrap: anywhere; }
+.whole-cover { box-shadow: 3px 4px 11px rgba(80, 50, 30, .26); }
 .book-card .whole-cover { align-self: flex-start; margin: 0 0 8px; }
 .book-hero .whole-cover { max-width: 180px; max-height: 250px; }
 
@@ -589,24 +580,27 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .meaning input + input { font-size: 13px; }
 
 /* ---------- my shelf, as in the video: scroll and each book steps off ---------- */
-.bs-scene { display: flex; flex-direction: column; }
-.bs-top { display: flex; align-items: center; gap: 8px; min-height: 36px; }
-.bs-top h2 { flex: 1; margin: 0; font-size: 18px; }
+.bs-section { display: flex; flex-direction: column; }
+.bs-top { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.bs-top h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; color: #7a4f33; }
+.bs-full { flex: none; display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 2px; border: 0; background: none; font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.bs-full svg { width: 15px; height: 15px; }
 .bs-sort { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: #fff; box-shadow: 0 4px 10px rgba(120, 70, 40, .08); font-size: 12px; font-weight: 600; color: var(--ink); }
-.bs-none { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-/* three books to a shelf, face out, standing on a ledge that throws a deep shadow */
-.bs-row, .bs-marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; padding: 0 10px; }
-.bs-row { align-items: end; min-height: 188px; padding-top: 32px; }
+/* four books to a ledge, face out; the ledge throws a deep shadow and carries your progress */
+.bs-row, .bs-plank { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 14px; }
+.bs-row { align-items: end; min-height: 122px; padding: 8px 10px 0; }
+.bs-shelves .bs-row:not(:first-child) { padding-top: 34px; }
+.bs-none { grid-column: 1 / -1; align-self: center; font-size: 13px; color: var(--soft); text-align: center; }
 .bs-place { display: flex; justify-content: center; align-items: flex-end; min-width: 0; }
 .shelf-book { display: block; padding: 0; border: 0; border-radius: 0; background: none; line-height: 0; }
 .bs-cover { display: block; }
-.bs-cover img { display: block; width: auto; height: auto; max-width: calc((min(100vw, 480px) - 96px) / 3); max-height: 156px; }
-.bs-blank { display: flex; flex-direction: column; justify-content: center; gap: 6px; width: calc((min(100vw, 480px) - 96px) / 3); max-width: 104px; aspect-ratio: 2 / 3; padding: 8px 9px; background: var(--c); color: #fff; line-height: 1.25; text-align: center; overflow: hidden; }
-.bs-blank b { font-size: 13px; overflow-wrap: anywhere; }
-.bs-blank small { font-size: 8.5px; letter-spacing: .6px; text-transform: uppercase; overflow-wrap: anywhere; }
-.bs-plank { position: relative; height: 18px; margin: 0 -4px; border-radius: 2px; background: #fff; box-shadow: 0 26px 30px -6px rgba(105, 62, 30, .5), 0 10px 14px -2px rgba(105, 62, 30, .3), 0 2px 3px rgba(105, 62, 30, .16); }
-.bs-marks { padding-top: 22px; }
-.bs-marks .progress { justify-self: center; width: 100%; max-width: 104px; height: 5px; }
+.bs-cover img, .bs-blank { box-shadow: 3px 3px 9px rgba(80, 50, 30, .28); }
+.bs-cover img { display: block; width: auto; height: auto; max-width: calc((min(100vw, 480px) - 102px) / 4); max-height: 112px; }
+.bs-blank { display: flex; flex-direction: column; justify-content: center; gap: 4px; width: calc((min(100vw, 480px) - 102px) / 4); max-width: 75px; aspect-ratio: 2 / 3; padding: 4px 3px; background: var(--c); color: #fff; line-height: 1.2; text-align: center; overflow: hidden; }
+.bs-blank b { font-size: 9px; overflow-wrap: anywhere; }
+.bs-blank small { font-size: 7px; letter-spacing: .4px; text-transform: uppercase; overflow-wrap: anywhere; }
+.bs-plank { position: relative; align-items: center; height: 18px; margin: 0 -4px; padding: 0 14px; border-radius: 2px; background: #fff; box-shadow: 0 26px 30px -6px rgba(105, 62, 30, .5), 0 10px 14px -2px rgba(105, 62, 30, .3), 0 2px 3px rgba(105, 62, 30, .16); }
+.bs-plank .progress { justify-self: center; width: 100%; max-width: 74px; height: 6px; }
 /* the one you take down */
 .bs-out { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: 14px; max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 16px); touch-action: none; }
 .bs-veil { position: fixed; inset: 0; background: rgba(249, 242, 238, .93); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
@@ -615,6 +609,7 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .bs-big { flex: none; padding: 0; border: 0; border-radius: 0; background: none; line-height: 0; }
 .bs-big .bs-cover { height: 100%; }
 .bs-big .bs-cover img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
+.bs-big .bs-cover img, .bs-big .bs-blank { box-shadow: 6px 8px 22px rgba(80, 50, 30, .28); }
 .bs-big .bs-blank { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; }
 .bs-big .bs-blank b { font-size: 24px; }
 .bs-big .bs-blank small { font-size: 11px; }
