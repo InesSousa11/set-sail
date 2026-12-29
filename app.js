@@ -1863,13 +1863,39 @@
     return days;
   }
 
-  // The days you read: pages noted, a reading by the fire, or a day you marked yourself.
+  // Which books you read on each day, and how many pages of each: day -> book -> pages.
+  // A note of 0 pages means "I read this that day". Putting a wrong page right is not reading.
+  function booksByDay() {
+    const days = new Map();
+    const add = (date, id, pages, seen) => {
+      const day = dayNumber(date);
+      if (!days.has(day)) days.set(day, new Map());
+      const entry = days.get(day).get(id) || { pages: 0, seen: false };
+      entry.pages += pages;
+      entry.seen = entry.seen || seen;
+      days.get(day).set(id, entry);
+    };
+    state.log.forEach(e => add(e.date, e.bookId, e.pages, e.pages === 0));
+    state.sessions.forEach(s => { if (s.questId === 'read' && s.bookId) add(s.date, s.bookId, 0, true); });
+    days.forEach((books, day) => {
+      books.forEach((entry, id) => {
+        if (entry.pages <= 0 && !entry.seen) books.delete(id);
+        else entry.pages = Math.max(0, entry.pages);
+      });
+      if (!books.size) days.delete(day);
+    });
+    return days;
+  }
+
+  // The days you read, plus any you once marked by hand.
   function readingDays() {
     const days = new Set(Object.keys(state.marked).map(Number));
-    pagesByDay().forEach((n, day) => { if (n > 0) days.add(day); });
+    booksByDay().forEach((books, day) => days.add(day));
     state.sessions.forEach(s => { if (s.questId === 'read') days.add(dayNumber(s.date)); });
     return days;
   }
+
+  const booksFinished = test => state.books.filter(b => b.status === 'read' && b.finished && test(new Date(b.finished))).length;
 
   function streakOf(days) {
     const today = dayNumber(Date.now());
@@ -1899,9 +1925,13 @@
     const readToday = days.get(today) > 0;
     const end = readToday ? today : today - 1; // today only counts once you have read
     const from = Math.max(Math.min(...days.keys()), end - 59);
+    // a day you read it without noting a page says nothing about your pace
+    const noted = new Set(state.log.filter(e => e.bookId === book.id && e.pages !== 0).map(e => dayNumber(e.date)));
+    const unknown = new Set(state.log.filter(e => e.bookId === book.id && e.pages === 0).map(e => dayNumber(e.date)).filter(day => !noted.has(day)));
     let pages = 0;
     let weight = 0;
     for (let day = from; day <= end; day++) {
+      if (unknown.has(day)) continue;
       const w = 0.5 ** ((end - day) / 7);
       pages += w * (days.get(day) || 0);
       weight += w;
@@ -1933,32 +1963,48 @@
 
   const flame = () => svg('<path fill="currentColor" d="M13.6 1.8c.5 3.4-1.3 5.1-3.1 6.900C8.6 10.6 5.500 12.800 5.500 16.200a6.500 6.500 0 0 0 13 0c0-2.400-.9-4.300-2.200-5.700c-.2 1.4-1 2.300-2.100 2.800c.8-3.900-.100-8.500-.6-11.500z"/>', '0 0 24 24', 'flame');
 
-  // Do something that may count as reading; the first time in a day, cheer.
+  // Do something that may count as reading. Cheer the first time in a day, and when the
+  // day's page goal is reached.
   function celebrating(act) {
     const today = dayNumber(Date.now());
+    const pagesToday = () => pagesByDay().get(today) || 0;
     const had = readingDays().has(today);
+    const before = pagesToday();
     act();
     const days = readingDays();
-    if (had || !days.has(today)) return;
+    const started = !had && days.has(today);
+    const goal = state.goals.pages;
+    const reached = goal > 0 && before < goal && pagesToday() >= goal;
+    if (!started && !reached) return;
     const n = streakOf(days).current;
-    const pop = h('div', { class: 'streak-pop', role: 'status' }, flame(), h('b', {}, n), h('span', {}, n === 1 ? 'day. Your streak has begun!' : 'days in a row!'));
+    const pop = h('div', { class: 'streak-pop', role: 'status' }, flame(),
+      started && [h('b', {}, n), h('span', {}, n === 1 ? 'day. Your streak has begun!' : 'days in a row!')],
+      reached && h('span', { class: 'goal-met' }, `Today’s ${plural(goal, 'page')}: done!`));
     document.body.append(pop);
     setTimeout(() => pop.remove(), 2400);
   }
 
+  // "I read this today", noted even when the page has not moved.
+  function noteRead(book) {
+    const today = dayNumber(Date.now());
+    if (!state.log.some(e => e.bookId === book.id && dayNumber(e.date) === today)) state.log.push({ date: Date.now(), bookId: book.id, pages: 0 });
+  }
+
   // "I'm on page …": the quickest way to note what you read.
-  function pageTurn(book) {
+  function pageTurn(book, done) {
     const input = h('input', { type: 'number', inputmode: 'numeric', min: 0, 'aria-label': `Page you are on in ${book.title}` });
     input.value = book.page || '';
     return h('form', {
       class: 'page-turn',
       onsubmit: e => {
         e.preventDefault();
-        if (input.value === '' || Number(input.value) === book.page) return;
+        if (input.value === '') return;
         input.blur();
-        celebrating(() => turnTo(book, Number(input.value)));
+        const page = Number(input.value);
+        celebrating(() => (page === book.page ? noteRead(book) : turnTo(book, page)));
         save();
         if (book.pages && book.page >= book.pages && confirm(`Finished “${book.title}”?`)) { finishBook(book); return; }
+        if (done) done();
         render();
       }
     },
@@ -1967,66 +2013,158 @@
       h('button', { type: 'submit' }, 'Save'));
   }
 
-  const MILESTONES = [3, 7, 14, 30, 100, 365];
+  /* ---------- the reading calendar ---------- */
+
+  // A cover small enough for a calendar day, still whole and square.
+  const miniCover = book => (book.cover ? h('img', { class: 'mini-cover', src: book.cover, alt: '' })
+    : h('span', { class: 'mini-cover blank', style: `background:${colourOf(book)}` }, book.title.slice(0, 1)));
+
+  // A small window over the calendar.
+  function popUp(title, close, ...content) {
+    return h('div', { class: 'pop-layer' },
+      h('div', { class: 'pop-veil', onclick: close }),
+      h('div', { class: 'pop-card', role: 'dialog', 'aria-label': title },
+        h('div', { class: 'pop-head' }, h('h2', {}, title), h('button', { type: 'button', class: 'pop-close', 'aria-label': 'Close', onclick: close }, '✕')),
+        content));
+  }
+
+  // Takes today's reading of a book back, page and all, for when it was a mistake.
+  function unread(book) {
+    const today = dayNumber(Date.now());
+    const mine = e => e.bookId === book.id && dayNumber(e.date) === today;
+    const pages = state.log.filter(mine).reduce((sum, e) => sum + e.pages, 0);
+    const back = book.status === 'reading' && pages > 0 ? Math.max(0, book.page - pages) : book.page;
+    if (!confirm(`Remove today’s reading of “${book.title}”?${back !== book.page ? ` You go back to page ${back}.` : ''}`)) return;
+    state.log = state.log.filter(e => !mine(e));
+    state.sessions = state.sessions.filter(s => !(s.questId === 'read' && s.bookId === book.id && dayNumber(s.date) === today));
+    book.page = back;
+    save();
+    render();
+  }
+
+  function goalsForm(close) {
+    const field = value => {
+      const input = h('input', { type: 'number', inputmode: 'numeric', min: 0 });
+      input.value = value || '';
+      return input;
+    };
+    const pages = field(state.goals.pages);
+    const books = field(state.goals.books);
+    return h('form', {
+      class: 'goals-form',
+      onsubmit: e => {
+        e.preventDefault();
+        state.goals = { pages: Math.min(2000, Math.max(0, Math.round(Number(pages.value) || 0))), books: Math.min(1000, Math.max(0, Math.round(Number(books.value) || 0))) };
+        save();
+        close();
+      }
+    },
+      h('label', {}, 'Pages a day', pages),
+      h('label', {}, 'Books a year', books),
+      h('button', { type: 'submit', class: 'cta' }, 'Save goals'));
+  }
 
   function trackerPage(page) {
+    const byDay = booksByDay();
     const days = readingDays();
     const streak = streakOf(days);
-    const today = dayNumber(Date.now());
     const now = new Date();
+    const today = dayNumber(now.getTime());
     const month = page.month ?? now.getFullYear() * 12 + now.getMonth();
     const year = Math.floor(month / 12);
     const index = month % 12;
+    const first = new Date(year, index, 1);
     const dates = Array.from({ length: new Date(year, index + 1, 0).getDate() }, (_, i) => new Date(year, index, i + 1));
-    const read = pagesByDay();
-    const thisMonth = dates.map(d => dayNumber(d.getTime()));
+    const monthName = first.toLocaleDateString('en-GB', { month: 'long' });
+    const booksOf = day => [...(byDay.get(day) || new Map())].map(([id, entry]) => ({ book: findBook(id), ...entry })).filter(x => x.book);
+    const open = sheet => { page.sheet = sheet; render(); };
+    const close = () => open(null);
     const turnMonth = by => { page.month = month + by; render(); };
-    // a day you forgot can be put right for a week
-    const mark = day => {
-      if (state.marked[day]) delete state.marked[day];
-      else if (!days.has(day)) { celebrating(() => { state.marked[day] = 1; }); }
-      else return;
-      save();
-      render();
-    };
-    const next = MILESTONES.find(n => n > streak.current);
+
+    // how long you have been on each book this month
+    const tally = new Map();
+    let pages = 0;
+    dates.forEach(date => booksOf(dayNumber(date.getTime())).forEach(x => {
+      const sum = tally.get(x.book) || { days: 0, pages: 0 };
+      tally.set(x.book, { days: sum.days + 1, pages: sum.pages + x.pages });
+      pages += x.pages;
+    }));
+    const finished = booksFinished(d => d.getFullYear() === year && d.getMonth() === index);
+
+    const goals = state.goals;
+    const todayPages = pagesByDay().get(today) || 0;
+    const yearBooks = booksFinished(d => d.getFullYear() === now.getFullYear());
+    const goalRow = (label, done, goal, word) => h('div', { class: 'goal-row-line' },
+      h('p', {}, h('span', {}, label), h('b', {}, `${done} of ${plural(goal, word)}`)),
+      bar(done / goal));
+
     const reading = readingNow();
+    const logSheet = () => popUp('Today’s reading', close,
+      reading.map(book => h('div', { class: 'log-book' },
+        miniCover(book),
+        h('div', {}, h('b', {}, book.title), pageTurn(book, reading.length === 1 ? () => { page.sheet = null; } : null)))),
+      h('p', { class: 'soft small' }, reading.length ? 'Saving the page you were already on still counts as reading it today.' : 'Start a book on your island, then note your pages here.'));
+    const daySheet = day => {
+      const date = dates.find(d => dayNumber(d.getTime()) === day) || now;
+      const list = booksOf(day);
+      return popUp(date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), close,
+        list.map(x => h('div', { class: 'log-book' },
+          miniCover(x.book),
+          h('div', {}, h('b', {}, x.book.title), h('p', { class: 'soft small' }, x.pages ? plural(x.pages, 'page') : 'Read'),
+            day === today && h('button', { type: 'button', class: 'link', onclick: () => unread(x.book) }, 'Remove')))),
+        !list.length && h('p', { class: 'soft' }, days.has(day) ? 'You marked this day as read.' : 'Nothing yet today.'),
+        day === today && h('button', { type: 'button', class: 'cta', onclick: () => open('log') }, 'Log today’s reading'));
+    };
 
     return [
-      pageHead('Reading streak'),
+      pageHead('Reading calendar'),
       h('div', { class: 'pad tracker' },
-        h('div', { class: `streak-hero${streak.today ? ' lit' : ''}` },
-          flame(),
-          h('b', {}, streak.current),
-          h('p', {}, streak.current === 1 ? 'day in a row' : 'days in a row'),
-          streak.best > streak.current && h('p', { class: 'soft small' }, `Your best: ${plural(streak.best, 'day')}`)),
-        h('section', { class: 'card today-card' },
-          h('h2', {}, streak.today ? 'You have read today.' : streak.current ? 'Read today to keep your streak.' : 'Read today to start a streak.'),
-          reading.map(book => h('div', { class: 'today-book' }, h('b', {}, book.title), pageTurn(book))),
-          !streak.today && h('button', { type: 'button', class: 'ghost', onclick: () => mark(today) }, 'I read today')),
-        h('section', { class: 'card' },
+        h('div', { class: 'cal-top' },
+          h('div', { class: `streak-card${streak.today ? ' lit' : ''}` },
+            h('p', { class: 'streak-label' }, 'Streak'),
+            h('div', { class: 'streak-count' }, flame(), h('b', {}, streak.current)),
+            h('p', {}, streak.current === 1 ? 'day' : 'days'),
+            h('p', { class: 'soft small' }, !streak.today && streak.current ? 'Read today to keep it' : `Longest ${plural(streak.best, 'day')}`)),
+          h('div', { class: 'stat' }, h('span', {}, `Pages in ${monthName}`), h('b', { class: 'stat-pages' }, pages)),
+          h('div', { class: 'stat' }, h('span', {}, `Books finished in ${monthName}`), h('b', { class: 'stat-books' }, finished))),
+        h('section', { class: 'card goals' },
+          h('div', { class: 'goal-rows' },
+            goals.pages > 0 && goalRow('Today', todayPages, goals.pages, 'page'),
+            goals.books > 0 && goalRow(String(now.getFullYear()), yearBooks, goals.books, 'book'),
+            !goals.pages && !goals.books && h('p', { class: 'soft small' }, 'Pages a day and books a year you are aiming for.')),
+          h('button', { type: 'button', class: 'goal-edit', onclick: () => open('goals') }, goals.pages || goals.books ? 'Edit' : 'Set goals')),
+        h('button', { type: 'button', class: 'cta', onclick: () => open('log') }, 'Log today’s reading'),
+        h('section', { class: 'card calendar' },
           h('div', { class: 'cal-head' },
+            h('h2', {}, year === now.getFullYear() ? monthName : `${monthName} ${year}`),
             h('button', { type: 'button', 'aria-label': 'Month before', onclick: () => turnMonth(-1) }, '‹'),
-            h('h2', {}, new Date(year, index, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })),
             h('button', { type: 'button', 'aria-label': 'Month after', disabled: month >= now.getFullYear() * 12 + now.getMonth(), onclick: () => turnMonth(1) }, '›')),
           h('div', { class: 'cal' },
             ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(letter => h('span', { class: 'cal-day-name' }, letter)),
-            Array.from({ length: (new Date(year, index, 1).getDay() + 6) % 7 }, () => h('span', {})),
+            Array.from({ length: (first.getDay() + 6) % 7 }, () => h('span', {})),
             dates.map(date => {
               const day = dayNumber(date.getTime());
+              const list = booksOf(day).slice(0, 2);
               const done = days.has(day);
-              const open = day <= today && day > today - 7;
-              return h(open ? 'button' : 'span', {
-                class: `day${done ? ' done' : ''}${day === today ? ' today' : ''}`,
-                type: open ? 'button' : null,
-                'aria-label': `${date.getDate()} ${date.toLocaleDateString('en-GB', { month: 'long' })}${done ? ', read' : ''}`,
-                onclick: open ? () => mark(day) : null
-              }, date.getDate());
-            })),
-          h('p', { class: 'soft small center-text' }, `${plural(thisMonth.filter(d => days.has(d)).length, 'day')} read · ${plural(thisMonth.reduce((sum, d) => sum + (read.get(d) || 0), 0), 'page')}`)),
-        h('section', { class: 'card' },
-          h('div', { class: 'milestones' }, MILESTONES.map(n => h('div', { class: `milestone${streak.best >= n ? ' won' : ''}`, 'aria-label': `${n} days in a row${streak.best >= n ? ', reached' : ''}` }, flame(), h('b', {}, n)))),
-          h('p', { class: 'soft small center-text' }, next ? `${plural(next - streak.current, 'day')} to your ${next}-day flame.` : 'Every flame is yours.')))
+              const press = day === today || (done && day < today);
+              return h(press ? 'button' : 'span', {
+                class: `day${done ? ' done' : ''}${day === today ? ' today' : ''}${day > today ? ' later' : ''}`,
+                type: press ? 'button' : null,
+                'aria-label': `${date.getDate()} ${monthName}${done ? `, read${list.length ? `: ${list.map(x => x.book.title).join(', ')}` : ''}` : ''}`,
+                onclick: press ? () => open(day) : null
+              },
+                h('span', {}, date.getDate()),
+                h('span', { class: `day-covers${list.length > 1 ? ' two' : ''}` }, list.length ? list.map(x => miniCover(x.book)) : done && flame()));
+            }))),
+        tally.size > 0 && h('section', { class: 'card month-books' },
+          h('h2', {}, `Your books in ${monthName}`),
+          [...tally].sort((a, b) => b[1].days - a[1].days).map(([book, sum]) => h('button', { type: 'button', class: 'log-book', onclick: () => openBook(book) },
+            miniCover(book),
+            h('span', {}, h('b', {}, book.title), h('span', { class: 'soft small' }, `${plural(sum.days, 'day')}${sum.pages ? ` · ${plural(sum.pages, 'page')}` : ''}`))))),
+        ),
+      page.sheet === 'log' && logSheet(),
+      page.sheet === 'goals' && popUp('Reading goals', close, goalsForm(close)),
+      typeof page.sheet === 'number' && daySheet(page.sheet)
     ];
   }
 

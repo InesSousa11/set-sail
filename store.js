@@ -12,7 +12,7 @@ const Store = (() => {
 
   const blank = () => ({
     v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
-    sessions: [], facts: [], books: [], passages: [], log: [], marked: {}, reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
+    sessions: [], facts: [], books: [], passages: [], log: [], marked: {}, goals: { pages: 0, books: 0 }, reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
   const text = (v, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -118,9 +118,11 @@ const Store = (() => {
       colour: Object.prototype.hasOwnProperty.call(POSTITS, p.colour) ? p.colour : ''
     }));
     // pages read, day by day, and days you marked as read yourself
-    data.log = list(raw.log).filter(e => text(e.bookId, 40) && Math.round(Number(e.pages))).slice(-4000)
-      .map(e => ({ date: Number(e.date) || Date.now(), bookId: text(e.bookId, 40), pages: Math.round(Number(e.pages)) }));
+    // (0 pages means "I read this that day")
+    data.log = list(raw.log).filter(e => text(e.bookId, 40) && Number.isFinite(e.pages)).slice(-4000)
+      .map(e => ({ date: Number(e.date) || Date.now(), bookId: text(e.bookId, 40), pages: Math.round(e.pages) }));
     data.marked = pick(raw.marked, v => (v ? 1 : 0));
+    if (isObj(raw.goals)) data.goals = { pages: Math.min(2000, Math.max(0, Math.round(Number(raw.goals.pages) || 0))), books: Math.min(1000, Math.max(0, Math.round(Number(raw.goals.books) || 0))) };
     // how your corner is arranged and the little things you put on its shelves
     if (isObj(raw.corner)) data.corner = { by: raw.corner.by === 'stars' ? 'stars' : 'author', decor: pick(raw.corner.decor, v => text(v, 20)) };
     data.keys = pick(raw.keys, v => {
