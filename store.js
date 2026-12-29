@@ -118,7 +118,7 @@ const Store = (() => {
       colour: Object.prototype.hasOwnProperty.call(POSTITS, p.colour) ? p.colour : ''
     }));
     // how your corner is arranged and the little things you put on its shelves
-    if (isObj(raw.corner)) data.corner = { by: raw.corner.by === 'stars' ? 'stars' : 'author', decor: pick(raw.corner.decor, v => text(v, 20)), look: [2, 3].includes(raw.corner.look) ? raw.corner.look : 1 };
+    if (isObj(raw.corner)) data.corner = { by: raw.corner.by === 'stars' ? 'stars' : 'author', decor: pick(raw.corner.decor, v => text(v, 20)) };
     data.keys = pick(raw.keys, v => {
       const key = list(v).filter(k => Object.prototype.hasOwnProperty.call(POSTITS, k.c) && text(k.name, 40))
         .map(k => ({ c: k.c, name: text(k.name, 40), look: text(k.look, 160) })).slice(0, 7);

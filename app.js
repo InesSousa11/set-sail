@@ -1890,17 +1890,7 @@
 
   const chevron = way => svg(`<path d="${way === 'left' ? 'M14.5 5l-7 7l7 7' : 'M9.5 5l7 7l-7 7'}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`);
 
-  // The books in your hands: cover, name and how far you are. Tap one for the rest.
-  function readingCard(book) {
-    return h('button', { class: 'now-card', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book) },
-      book3d(book, 'small'),
-      h('span', { class: 'now-info' },
-        h('b', { class: 'book-title' }, book.title),
-        h('span', { class: 'book-author' }, book.author),
-        book.pages > 0 && [bar(book.page / book.pages), h('span', { class: 'soft small' }, `Page ${book.page} of ${book.pages}`)]));
-  }
-
-  /* ---------- your shelf: the stories you have read ---------- */
+  /* ---------- your shelves: Reading, To read and Read ---------- */
 
   const surname = author => (author.trim().split(/\s+/).pop() || '').toLowerCase();
 
@@ -1927,7 +1917,7 @@
     const ground = all.reduce((best, s) => (s.n > best.n ? s : best)).rgb;
     const dark = light(ground) < 0.5;
     // the lettering: the colourful shades that stand out most from the background, so gold stays gold
-    const standing = all.filter(s => (dark ? light(s.rgb) > 0.5 : light(s.rgb) < 0.45) && rich(s.rgb) > 0.25);
+    const standing = all.filter(s => (dark ? light(s.rgb) - light(ground) : light(ground) - light(s.rgb)) > 0.45 && rich(s.rgb) > 0.15); // easy to read, or plain white or black
     const weight = s => s.n * rich(s.rgb) * (dark ? light(s.rgb) : 1 - light(s.rgb));
     const total = standing.reduce((sum, s) => sum + weight(s), 0);
     const ink = total ? [0, 1, 2].map(c => standing.reduce((sum, s) => sum + s.rgb[c] * weight(s), 0) / total) : dark ? [247, 240, 228] : [33, 26, 20];
@@ -1951,43 +1941,47 @@
     image.src = book.cover;
   }
 
-  function shelfBooks() {
-    const read = state.books.filter(b => b.status === 'read');
-    const byAuthor = (a, b) => surname(a.author).localeCompare(surname(b.author)) || a.added - b.added;
-    const stars = b => (b.rating === -1 ? -1 : b.rating || 0);
-    read.sort(state.corner.by === 'stars' ? (a, b) => stars(b) - stars(a) || byAuthor(a, b) : byAuthor);
-    return read.map(b => {
+  // What stands on each shelf, and what its card says when a book comes out.
+  function shelfBooks(which) {
+    const books = which === 'reading' ? readingNow() : state.books.filter(b => b.status === which);
+    if (which === 'read') {
+      const byAuthor = (a, b) => surname(a.author).localeCompare(surname(b.author)) || a.added - b.added;
+      const stars = b => (b.rating === -1 ? -1 : b.rating || 0);
+      books.sort(state.corner.by === 'stars' ? (a, b) => stars(b) - stars(a) || byAuthor(a, b) : byAuthor);
+    }
+    return books.map(b => {
       const line = passagesOf(b.id)[0];
       return {
         id: b.id, title: b.title, author: b.author, cover: b.cover, pages: b.pages,
-        stars: b.rating === -1 ? 'Hated it' : b.rating ? '★'.repeat(b.rating) : '',
+        stars: which !== 'read' ? '' : b.rating === -1 ? 'Hated it' : b.rating ? '★'.repeat(b.rating) : '',
         line: line ? `“${line.text.length > 90 ? `${line.text.slice(0, 87)}…` : line.text}”` : '',
-        lineColour: line && line.colour ? POSTITS[line.colour] : ''
+        lineColour: line && line.colour ? POSTITS[line.colour] : '',
+        progress: which === 'reading' && b.pages > 0 ? () => [bar(b.page / b.pages), h('p', { class: 'soft small' }, `Page ${b.page} of ${b.pages}`)] : null
       };
     });
   }
 
-  // The Read shelf under Book Island's own top buttons. `holder` is what scrolls.
+  const SHELF_NAMES = { reading: 'Reading now', want: 'To read', read: 'Read' };
+
+  // One shelf under Book Island's own top buttons. `holder` is what scrolls.
   function shelfScene(holder, page) {
-    const books = shelfBooks();
-    const look = state.corner.look || 1;
+    const which = page.shelf || 'reading';
+    const books = shelfBooks(which);
     const byStars = state.corner.by === 'stars';
-    const again = () => { page.y = 0; lastRoute = ''; save(); render(); };
     const scene = h('div', { class: 'bs-scene' },
       h('div', { class: 'bs-top' },
-        h('h2', {}, 'Read'),
-        books.length > 1 && h('button', {
+        h('h2', {}, SHELF_NAMES[which]),
+        which === 'read' && books.length > 1 && h('button', {
           type: 'button', class: 'bs-sort', 'aria-label': `Arranged by ${byStars ? 'stars' : 'author'}. Press to arrange by ${byStars ? 'author' : 'stars'}`,
-          onclick: () => { state.corner.by = byStars ? 'author' : 'stars'; again(); }
-        }, byStars ? 'By stars' : 'By author'),
-        // while you are choosing a look
-        h('span', { class: 'bs-looks', role: 'group', 'aria-label': 'Choose a look' }, 'Look', [1, 2, 3].map(n => h('button', {
-          type: 'button', 'aria-pressed': String(n === look), 'aria-label': `Look ${n}`,
-          onclick: () => { state.corner.look = n; again(); }
-        }, n)))),
-      !books.length && h('p', { class: 'soft bs-none' }, 'Your first finished story will stand here.'));
+          onclick: () => { state.corner.by = byStars ? 'author' : 'stars'; page.y = 0; lastRoute = ''; save(); render(); }
+        }, byStars ? 'By stars' : 'By author')),
+      !books.length && h('div', { class: 'bs-none' },
+        h('p', { class: 'soft' }, which === 'reading' ? 'You are not reading anything just now.'
+          : which === 'want' ? 'Nothing waiting yet.' : 'Your first finished story will stand here.'),
+        which === 'reading' && state.books.some(b => b.status === 'want') && h('button', { type: 'button', class: 'cta', onclick: () => { page.shelf = 'want'; page.y = 0; lastRoute = ''; render(); } }, 'Pick your next one'),
+        which === 'want' && h('button', { type: 'button', class: 'ghost', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book')));
     afterRender.push(() => Bookshelf.mount({
-      holder, scene, books, look,
+      holder, scene, books,
       paint: (node, b) => paintSpine(node, findBook(b.id)),
       open: id => push({ name: 'book', id }),
       onScroll: y => { page.y = y; },
@@ -1996,34 +1990,21 @@
     return scene;
   }
 
+  // What Book Island shows instead of a shelf: what you searched for, or a first step.
   function libraryBody(page) {
-    const addNew = title => h('button', { class: 'ghost wide', onclick: () => push({ name: 'book', id: '', title }) }, title ? `+ Add “${title}”` : '+ Add a book');
-    const grid = books => h('div', { class: 'book-grid' }, books.map(bookCard));
-    const head = title => h('div', { class: 'lib-head' }, h('h2', {}, title));
-
     const typed = (page.query || '').trim();
-    if (typed) {
-      const found = state.books.filter(b => `${b.title} ${b.author}`.toLowerCase().includes(typed.toLowerCase()));
-      return [head(found.length ? `Found ${found.length}` : 'Not on your shelves yet'), found.length > 0 && grid(found), addNew(typed)];
-    }
-
-    if (!state.books.length) {
+    if (!typed) {
       return h('div', { class: 'empty-shelf' },
         book3d({ title: 'Your first book', author: '', cover: '' }),
         h('p', { class: 'soft' }, 'Your shelves are empty. Add the books you have read and the ones you want to.'),
         h('button', { class: 'cta', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
         h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list'));
     }
-
-    const [reading, want, read] = shelves().map(s => s.books);
-    if (page.shelf === 'want') {
-      return [head('To read'), want.length ? grid(want) : h('p', { class: 'soft' }, 'Nothing waiting yet.'), addNew('')];
-    }
+    const found = state.books.filter(b => `${b.title} ${b.author}`.toLowerCase().includes(typed.toLowerCase()));
     return [
-      head('Reading now'),
-      reading.map(readingCard),
-      !reading.length && h('p', { class: 'soft' }, 'You are not reading anything just now.'),
-      !reading.length && want.length > 0 && h('button', { class: 'cta', onclick: () => { page.shelf = 'want'; render(); } }, 'Pick your next one')
+      h('div', { class: 'lib-head' }, h('h2', {}, found.length ? `Found ${found.length}` : 'Not on your shelves yet')),
+      found.length > 0 && h('div', { class: 'book-grid' }, found.map(bookCard)),
+      h('button', { class: 'ghost wide', onclick: () => push({ name: 'book', id: '', title: typed }) }, `+ Add “${typed}”`)
     ];
   }
 
@@ -2034,8 +2015,8 @@
     const body = h('div', { class: 'lib-body' });
     const holder = h('div', { class: 'bs-wrap' });
     const draw = () => {
-      const onShelf = page.shelf === 'read' && !(page.query || '').trim();
-      holder.className = `bs-wrap${onShelf ? ` on-shelf look-${state.corner.look || 1}` : ''}`;
+      const onShelf = state.books.length > 0 && !(page.query || '').trim();
+      holder.className = `bs-wrap${onShelf ? ' on-shelf' : ''}`;
       holder.style.height = '';
       if (!onShelf) window.scrollTo(0, 0);
       body.replaceChildren(...[onShelf ? shelfScene(holder, page) : libraryBody(page)].flat(Infinity).filter(Boolean));

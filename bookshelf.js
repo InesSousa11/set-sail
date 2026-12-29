@@ -18,29 +18,16 @@ const Bookshelf = (() => {
     return node;
   }
 
-  // The plant and the sleeping cat of the cosy look.
-  const PLANT = '<svg viewBox="0 0 60 70"><path d="M18 70l-4-24h32l-4 24z" fill="#c9774a"/><rect x="12" y="43" width="36" height="7" rx="2" fill="#e8916a"/><path d="M30 43q-20-2-22-22q18 2 22 22zM30 43q0-24 16-32q8 20-16 32zM30 43q-8-18 0-34q10 16 0 34z" fill="#6f9c6a"/></svg>';
-  const CAT = '<svg viewBox="0 0 90 46"><path d="M70 42q18 0 16-14q-8 6-18 4z" fill="#f08a4b"/><ellipse cx="46" cy="33" rx="30" ry="13" fill="#f79a5c"/><circle cx="20" cy="27" r="13" fill="#f79a5c"/><path d="M9 21l1-12l10 6zM23 14l9-6l1 12z" fill="#f79a5c"/><path d="M13 27q3 3 6 0M23 27q3 3 6 0" stroke="#3b2b39" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M40 21q4 6 3 12M52 20q4 6 3 12M63 23q3 5 2 10" stroke="#e07a3c" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
-  const picture = (svg, name, left, top) => {
-    const node = el('span', { class: `bs-decor ${name}`, style: `left:${left}px;top:${top}px`, 'aria-hidden': 'true' });
-    node.innerHTML = svg;
-    return node;
-  };
-
-  /* opts: { holder, scene, books: [{ id, title, author, cover, pages, stars, line, lineColour }],
-             look: 1 | 2 | 3, paint(element, book), open(id), onScroll(y), y } */
+  /* opts: { holder, scene, books: [{ id, title, author, cover, pages, stars, line, lineColour, progress() }],
+             paint(element, book), open(id), onScroll(y), y } */
   function mount(opts) {
     const { holder, scene, books } = opts;
-    const side = opts.look === 3; // the card stands beside the book instead of under it
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const width = scene.clientWidth || 350;
     const height = scene.clientHeight || 480;
     const head = 48; // room for the heading above
-    const plankY = Math.round(side ? height - 34 : height * 0.68);
-    const sideCover = Math.round(clamp(Math.min(250, width * 0.63, height * 0.5), 180, 250));
-    const bookHeight = Math.round(side
-      ? clamp(plankY - head - sideCover - 14, 180, 230)
-      : clamp(plankY - head - 26, 150, 240));
+    const plankY = Math.round(height * 0.68);
+    const bookHeight = Math.round(clamp(plankY - head - 26, 150, 240));
 
     /* ---- the shelf ---- */
     const row = el('div', { class: 'bs-row' });
@@ -72,10 +59,9 @@ const Bookshelf = (() => {
     });
     const total = Math.max(0, x - 3);
     const fits = total <= width - 40;
-    const panFor = i => (fits || i < 0 ? (width - total) / 2 : width / 2 - (slots[i].at + slots[i].thick / 2));
-    if (opts.look === 2) {
-      row.append(picture(PLANT, 'bs-plant', -66, plankY - 70), picture(CAT, 'bs-cat', total + 10, plankY - 45));
-    }
+    // a shelf that fits stands in the middle; a longer one slides, never leaving a bare end
+    const panFor = i => (fits ? (width - total) / 2
+      : i < 0 ? 18 : clamp(width / 2 - (slots[i].at + slots[i].thick / 2), width - total - 18, 18));
 
     /* ---- the card ---- */
     const card = el('article', { class: 'bs-card', 'aria-live': 'polite' });
@@ -85,6 +71,7 @@ const Bookshelf = (() => {
       card.replaceChildren(...[
         el('h3', {}, b.title),
         el('p', { class: 'bs-by' }, b.author),
+        ...(b.progress ? b.progress() : []),
         b.line && el('p', { class: 'bs-line', style: `--postit:${b.lineColour || '#eaded7'}` }, b.line),
         el('div', { class: 'bs-actions' },
           el('button', { type: 'button', class: 'bs-open', onclick: () => opts.open(b.id) }, 'Open book'),
@@ -114,9 +101,9 @@ const Bookshelf = (() => {
     if (document.fonts) document.fonts.ready.then(fitTitles);
 
     /* ---- one moment of the movement ---- */
-    let shown = { i: 0, lift: 0, turn: 0, pan: panFor(fits ? -1 : 0) };
+    let shown = { i: 0, lift: 0, turn: 0, up: 0, pan: panFor(fits ? -1 : 0) };
     function show(i, lift, turn, up, pan) {
-      shown = { i, lift, turn, pan };
+      shown = { i, lift, turn, up, pan };
       row.style.transform = `translateX(${pan.toFixed(1)}px)`;
       if ((lift > 0.001 || turn > 0.001) && written !== i) write(i); // its height sets the cover's size
       slots.forEach((slot, j) => {
@@ -126,29 +113,25 @@ const Bookshelf = (() => {
         slot.node.style.zIndex = active ? '5' : '1';
         if (!active) {
           slot.node.style.transform = slot.spine.style.transform = slot.front.style.transform = '';
-          slot.node.style.opacity = (1 - (side ? 0.65 : 1) * turn).toFixed(2); // the others step back
-          slot.node.style.pointerEvents = !side && turn > 0.5 ? 'none' : ''; // hidden ones catch no taps
+          slot.node.style.opacity = (1 - turn).toFixed(2); // the others step back
+          slot.node.style.pointerEvents = turn > 0.5 && !returning ? 'none' : ''; // hidden ones catch no taps
           return;
         }
         slot.node.style.opacity = '1';
         slot.node.style.pointerEvents = '';
-        const room = side ? sideCover : clamp(height - head - card.offsetHeight - 16, 160, 310);
-        const tallOut = Math.min(room, (side ? width * 0.45 : width * 0.72) * slot.tall / slot.cover);
+        const room = clamp(height - head - card.offsetHeight - 16, 160, 310);
+        const tallOut = Math.min(room, width * 0.72 * slot.tall / slot.cover);
         const size = tallOut / slot.tall;
         const scale = lerp(1, size, turn);
-        const left = side ? 14 : (width - size * slot.cover) / 2;
+        const left = (width - size * slot.cover) / 2;
         const dx = turn * (left - (pan + slot.at + slot.thick));
         const dy = lerp(-28 * lift, head + tallOut / 2 - (plankY - slot.tall / 2), turn);
         slot.node.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${scale.toFixed(3)})`;
         slot.spine.style.transform = `perspective(1100px) rotateY(${(-90 * turn).toFixed(1)}deg)`;
         slot.front.style.transform = `perspective(1100px) rotateY(${(90 - 90 * turn).toFixed(1)}deg)`;
-        if (side) {
-          card.style.left = `${Math.round(14 + size * slot.cover + 12)}px`;
-          card.style.minHeight = `${Math.round(tallOut)}px`;
-        }
       });
       card.style.opacity = up.toFixed(2);
-      card.style.transform = side ? `translateX(${((1 - up) * 40).toFixed(0)}px)` : `translateY(${((1 - up) * 60).toFixed(0)}px)`;
+      card.style.transform = `translateY(${((1 - up) * 60).toFixed(0)}px)`;
       card.style.visibility = up > 0.02 ? 'visible' : 'hidden';
     }
 
@@ -174,6 +157,8 @@ const Bookshelf = (() => {
 
     /* ---- a press plays it in its own time ---- */
     let playing = 0;
+    let returning = false; // on its way back, a cover lets taps through to the shelf
+    const setReturning = on => { returning = on; scene.classList.toggle('returning', on); };
     function stop() {
       if (playing) cancelAnimationFrame(playing);
       playing = 0;
@@ -193,6 +178,7 @@ const Bookshelf = (() => {
     }
 
     function takeOut(i) {
+      setReturning(false);
       const from = shown.pan;
       const to = panFor(fits ? -1 : i);
       write(i);
@@ -203,12 +189,14 @@ const Bookshelf = (() => {
     }
 
     function putBack(then) {
-      const { i, lift, turn, pan } = shown;
+      const { i, lift, turn, up, pan } = shown;
+      setReturning(true);
       play(750, u => {
         const v = 1 - u;
-        show(i, lift * smooth(v / 0.3), turn * smooth((v - 0.15) / 0.85), turn * smooth((v - 0.7) / 0.3), pan);
+        show(i, lift * smooth(v / 0.3), turn * smooth((v - 0.15) / 0.85), up * smooth((v - 0.7) / 0.3), pan); // no card appears on the way back
       }, () => {
         show(i, 0, 0, 0, pan);
+        setReturning(false);
         if (then) then();
         else window.scrollTo(0, top() + step * i);
       });
@@ -235,7 +223,7 @@ const Bookshelf = (() => {
     };
     window.addEventListener('scroll', scrolled, { passive: true });
     // a finger or wheel takes over from a book that is still moving
-    const takeOver = () => { if (playing) { stop(); fromScroll(); } };
+    const takeOver = () => { if (playing) { stop(); setReturning(false); fromScroll(); } };
     let startY = 0;
     scene.addEventListener('touchstart', e => { startY = e.touches[0].clientY; }, { passive: true });
     scene.addEventListener('touchmove', e => { if (Math.abs(e.touches[0].clientY - startY) > 12) takeOver(); }, { passive: true });
