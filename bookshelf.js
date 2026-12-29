@@ -1,11 +1,9 @@
-/* The books you have read, on a shelf. Press one, or scroll: it steps off, turns to show its
-   cover and its card appears. Only your own books stand on it. */
+/* Your books, face out on their shelves. Press one: it comes off the shelf towards you and its
+   card slides up. Press beside it and it goes back to its place. */
 const Bookshelf = (() => {
   'use strict';
 
-  const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
-  const smooth = v => { const t = clamp(v); return t * t * (3 - 2 * t); };
-  const lerp = (a, b, t) => a + (b - a) * t;
+  const PER_SHELF = 3;
 
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
@@ -18,220 +16,125 @@ const Bookshelf = (() => {
     return node;
   }
 
-  /* opts: { holder, scene, books: [{ id, title, author, cover, pages, stars, line, lineColour, progress() }],
-             paint(element, book), open(id), onScroll(y), y } */
+  // The front of a book: its cover, or its name on a plain one.
+  const front = book => el('span', { class: 'bs-cover', style: `--c:${book.colour}` },
+    book.cover ? el('img', { src: book.cover, alt: '' })
+      : el('span', { class: 'bs-blank' }, el('b', {}, book.title), el('small', {}, book.author)));
+
+  /* opts: { holder, books: [{ id, title, author, cover, colour, share, stars, line, lineColour, progress() }],
+             out: the book already off the shelf, onOut(id), open(id), onScroll(y), y } */
   function mount(opts) {
-    const { holder, scene, books } = opts;
+    const { holder, books } = opts;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const width = scene.clientWidth || 350;
-    const height = scene.clientHeight || 480;
-    const head = 48; // room for the heading above
-    const plankY = Math.round(height * 0.68);
-    const bookHeight = Math.round(clamp(plankY - head - 26, 150, 240));
+    const places = new Map();
+    let held = null; // the book that is off the shelf
 
-    /* ---- the shelf ---- */
-    const row = el('div', { class: 'bs-row' });
-    let x = 0;
-    const slots = books.map((book, i) => {
-      const thick = Math.round(clamp(40 + (book.pages || 320) / 900 * 22, 40, 66));
-      const cover = Math.round(bookHeight * 2 / 3);
-      const spine = el('button', { type: 'button', class: 'bs-face bs-spine spine', 'aria-label': `${book.title}, ${book.author}`, onclick: () => press(i) },
-        el('span', { class: `bs-title${book.title.length > 18 ? ' long' : ''}` }, book.title),
-        el('span', { class: 'bs-author' }, book.author));
-      const image = book.cover && el('img', { alt: '' });
-      const front = el('button', { type: 'button', class: 'bs-face bs-front', tabindex: '-1', 'aria-hidden': 'true', style: `left:${thick}px;width:${cover}px`, onclick: () => opts.open(book.id) },
-        image || el('span', {}, el('b', {}, book.title), el('small', {}, book.author)));
-      // spine and cover turn separately about the edge they share: a true 3D box is flattened by some browsers
-      const node = el('div', { class: 'bs-book', style: `left:${x}px;top:${plankY - bookHeight}px;width:${thick}px;height:${bookHeight}px;transform-origin:${thick}px 50%` }, spine, front);
-      const slot = { book, node, spine, front, thick, tall: bookHeight, cover, at: x };
-      if (image) {
-        // the cover keeps its own shape, so nothing of it is trimmed
-        image.addEventListener('load', () => {
-          slot.cover = Math.round(bookHeight * clamp(image.naturalWidth / image.naturalHeight || 2 / 3, 0.55, 0.85));
-          front.style.width = `${slot.cover}px`;
-        });
-        image.src = book.cover;
+    for (let i = 0; i < Math.max(1, books.length); i += PER_SHELF) {
+      const row = books.slice(i, i + PER_SHELF);
+      const standing = row.map(book => {
+        const button = el('button', { type: 'button', class: 'shelf-book', 'aria-label': `${book.title}, ${book.author}`, onclick: () => takeOut(book, !still) }, front(book));
+        places.set(book.id, button);
+        return el('div', { class: 'bs-place' }, button);
+      });
+      holder.append(el('div', { class: 'bs-row' }, standing), el('div', { class: 'bs-plank', 'aria-hidden': 'true' }));
+      // how far along you are, under each book being read
+      if (row.some(b => b.share !== null)) {
+        holder.append(el('div', { class: 'bs-marks', 'aria-hidden': 'true' },
+          row.map(b => (b.share === null ? el('span') : el('div', { class: 'progress' }, el('span', { style: `width:${Math.round(b.share * 100)}%` }))))));
       }
-      opts.paint(node, book);
-      row.append(node);
-      x += thick + 3;
-      return slot;
-    });
-    const total = Math.max(0, x - 3);
-    const fits = total <= width - 40;
-    // a shelf that fits stands in the middle; a longer one slides, never leaving a bare end
-    const panFor = i => (fits ? (width - total) / 2
-      : i < 0 ? 18 : clamp(width / 2 - (slots[i].at + slots[i].thick / 2), width - total - 18, 18));
+    }
 
-    /* ---- the card ---- */
-    const card = el('article', { class: 'bs-card', 'aria-live': 'polite' });
-    let written = -1;
-    function write(i) {
-      const b = books[i];
-      card.replaceChildren(...[
-        el('h3', {}, b.title),
-        el('p', { class: 'bs-by' }, b.author),
-        ...(b.progress ? b.progress() : []),
-        b.line && el('p', { class: 'bs-line', style: `--postit:${b.lineColour || '#eaded7'}` }, b.line),
+    // where the big book has to be drawn to sit exactly over its place on the shelf
+    function over(big, place) {
+      const a = place.getBoundingClientRect();
+      const b = big.getBoundingClientRect();
+      return { x: a.left + a.width / 2 - (b.left + b.width / 2), y: a.top + a.height / 2 - (b.top + b.height / 2), size: a.width / b.width };
+    }
+    const pose = (x, y, size, turn) => `translate(${x}px, ${y}px) scale(${size}) perspective(900px) rotateY(${turn}deg)`;
+
+    function takeOut(book, animate) {
+      if (held && !held.leaving) return;
+      if (held) finish(); // the last one was still on its way back
+      const place = places.get(book.id);
+      const big = el('button', { type: 'button', class: 'bs-big', 'aria-label': `Open ${book.title}`, onclick: () => leaveFor(book) }, front(book));
+      const card = el('article', { class: 'bs-card' },
+        el('h3', {}, book.title),
+        el('p', { class: 'bs-by' }, book.author),
+        book.progress ? book.progress() : null,
+        book.line ? el('p', { class: 'bs-line', style: `--postit:${book.lineColour || '#eaded7'}` }, book.line) : null,
         el('div', { class: 'bs-actions' },
-          el('button', { type: 'button', class: 'bs-open', onclick: () => opts.open(b.id) }, 'Open book'),
-          b.stars && el('span', { class: 'bs-stars' }, b.stars))
-      ].filter(Boolean));
-      written = i;
+          el('button', { type: 'button', class: 'bs-open', onclick: () => leaveFor(book) }, 'Open book'),
+          book.stars ? el('span', { class: 'bs-stars' }, book.stars) : null));
+      const veil = el('div', { class: 'bs-veil', onclick: putBack });
+      const stage = el('div', { class: 'bs-stage', onclick: e => { if (e.target === stage) putBack(); } }, big);
+      const layer = el('div', { class: 'bs-out', role: 'dialog', 'aria-label': book.title }, veil,
+        el('button', { type: 'button', class: 'round bs-close', 'aria-label': 'Put it back', onclick: putBack }, '✕'),
+        stage, card);
+      const keep = e => e.preventDefault(); // the shelf behind stays where it is
+      layer.addEventListener('touchmove', keep, { passive: false });
+      layer.addEventListener('wheel', keep, { passive: false });
+      holder.append(layer);
+
+      // as big as the room allows, in a book's shape
+      const room = stage.getBoundingClientRect();
+      const tall = Math.max(120, Math.min(room.height, 340, room.width * 0.7 * 1.5));
+      big.style.width = `${Math.round(tall * 2 / 3)}px`;
+      big.style.height = `${Math.round(tall)}px`;
+
+      held = { place, layer, big, card, veil, leaving: false };
+      opts.onOut(book.id);
+      if (animate) {
+        const from = over(big, place);
+        big.animate([
+          { transform: pose(from.x, from.y, from.size, 0) },
+          { transform: pose(from.x * 0.4, from.y * 0.4, (from.size + 1) / 2, -32), offset: 0.55 },
+          { transform: pose(0, 0, 1, 0) }
+        ], { duration: 900, easing: 'cubic-bezier(.35, .1, .25, 1)' });
+        card.animate([{ opacity: 0, transform: 'translateY(70px)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: 450, easing: 'ease-out', fill: 'backwards' });
+        veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
+      }
+      place.style.visibility = 'hidden';
     }
 
-    const plank = el('div', { class: 'bs-plank', style: `top:${plankY}px` });
-    scene.append(plank, row, card);
-
-    // a long title gets smaller lettering rather than being cut off
-    const fitTitles = () => slots.forEach(slot => {
-      const title = slot.spine.querySelector('.bs-title');
-      const author = slot.spine.querySelector('.bs-author');
-      const clipped = () => title.scrollHeight > title.clientHeight || title.scrollWidth > title.clientWidth;
-      title.style.fontSize = '';
-      author.textContent = slot.book.author;
-      let size = parseFloat(getComputedStyle(title).fontSize);
-      const shrink = smallest => { while (size > smallest && clipped()) title.style.fontSize = `${--size}px`; };
-      shrink(13);
-      // on a short spine the surname is enough
-      if (clipped()) author.textContent = slot.book.author.trim().split(/\s+/).pop();
-      shrink(10);
-    });
-    fitTitles();
-    if (document.fonts) document.fonts.ready.then(fitTitles);
-
-    /* ---- one moment of the movement ---- */
-    let shown = { i: 0, lift: 0, turn: 0, up: 0, pan: panFor(fits ? -1 : 0) };
-    function show(i, lift, turn, up, pan) {
-      shown = { i, lift, turn, up, pan };
-      row.style.transform = `translateX(${pan.toFixed(1)}px)`;
-      if ((lift > 0.001 || turn > 0.001) && written !== i) write(i); // its height sets the cover's size
-      slots.forEach((slot, j) => {
-        const active = j === i && (lift > 0.001 || turn > 0.001);
-        slot.node.classList.toggle('out', active && turn > 0.5);
-        slot.front.style.visibility = active && turn > 0.02 ? 'visible' : 'hidden';
-        slot.node.style.zIndex = active ? '5' : '1';
-        if (!active) {
-          slot.node.style.transform = slot.spine.style.transform = slot.front.style.transform = '';
-          slot.node.style.opacity = (1 - turn).toFixed(2); // the others step back
-          slot.node.style.pointerEvents = turn > 0.5 && !returning ? 'none' : ''; // hidden ones catch no taps
-          return;
-        }
-        slot.node.style.opacity = '1';
-        slot.node.style.pointerEvents = '';
-        const room = clamp(height - head - card.offsetHeight - 16, 160, 310);
-        const tallOut = Math.min(room, width * 0.72 * slot.tall / slot.cover);
-        const size = tallOut / slot.tall;
-        const scale = lerp(1, size, turn);
-        const left = (width - size * slot.cover) / 2;
-        const dx = turn * (left - (pan + slot.at + slot.thick));
-        const dy = lerp(-28 * lift, head + tallOut / 2 - (plankY - slot.tall / 2), turn);
-        slot.node.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${scale.toFixed(3)})`;
-        slot.spine.style.transform = `perspective(1100px) rotateY(${(-90 * turn).toFixed(1)}deg)`;
-        slot.front.style.transform = `perspective(1100px) rotateY(${(90 - 90 * turn).toFixed(1)}deg)`;
-      });
-      card.style.opacity = up.toFixed(2);
-      card.style.transform = `translateY(${((1 - up) * 60).toFixed(0)}px)`;
-      card.style.visibility = up > 0.02 ? 'visible' : 'hidden';
+    function putBack() {
+      if (!held || held.leaving) return;
+      const leaving = held;
+      leaving.leaving = true;
+      leaving.layer.style.pointerEvents = 'none'; // the next book can be pressed straight away
+      opts.onOut('');
+      if (still) { finish(); return; }
+      const { big, card, veil, place } = leaving;
+      const now = getComputedStyle(big).transform;
+      big.getAnimations().forEach(a => a.cancel());
+      const to = over(big, place);
+      big.animate([{ transform: now }, { transform: pose(to.x, to.y, to.size, 0) }], { duration: 650, easing: 'cubic-bezier(.45, .05, .3, 1)', fill: 'forwards' })
+        .onfinish = () => { if (held === leaving) finish(); };
+      card.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(40px)' }], { duration: 250, fill: 'forwards' });
+      veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, fill: 'forwards' });
     }
 
-    /* ---- scrolling scrubs through it ---- */
-    const screen = holder.firstElementChild.offsetHeight || window.innerHeight;
-    const step = Math.round(screen * 0.7);
-    holder.style.height = `${screen + step * slots.length}px`;
-    const top = () => holder.getBoundingClientRect().top + window.scrollY;
-
-    function fromScroll() {
-      if (!slots.length) return;
-      const p = clamp((window.scrollY - top()) / step, 0, slots.length);
-      const i = Math.min(slots.length - 1, Math.floor(p));
-      const t = p - i;
-      const last = i === slots.length - 1;
-      let lift = smooth(t / 0.14) * (last ? 1 : 1 - smooth((t - 0.9) / 0.1));
-      let turn = smooth((t - 0.12) / 0.3) * (last ? 1 : 1 - smooth((t - 0.74) / 0.18));
-      if (still) { turn = t > 0.2 && (last || t < 0.85) ? 1 : 0; lift = turn; }
-      let pan = panFor(fits ? -1 : i);
-      if (!fits && !last && t > 0.86) pan = lerp(panFor(i), panFor(i + 1), smooth((t - 0.86) / 0.14));
-      show(i, lift, turn, smooth((turn - 0.55) / 0.45), pan);
+    function finish() {
+      if (!held) return;
+      held.layer.remove();
+      held.place.style.visibility = '';
+      held = null;
     }
 
-    /* ---- a press plays it in its own time ---- */
-    let playing = 0;
-    let returning = false; // on its way back, a cover lets taps through to the shelf
-    const setReturning = on => { returning = on; scene.classList.toggle('returning', on); };
-    function stop() {
-      if (playing) cancelAnimationFrame(playing);
-      playing = 0;
-    }
-    function play(duration, frame, done) {
-      stop();
-      if (still) { frame(1); done(); return; }
-      let began = 0;
-      const tick = now => {
-        began = began || now;
-        const u = clamp((now - began) / duration);
-        frame(u);
-        if (u < 1 && scene.isConnected) playing = requestAnimationFrame(tick);
-        else { playing = 0; done(); }
-      };
-      playing = requestAnimationFrame(tick);
+    function leaveFor(book) {
+      opts.onOut('');
+      opts.open(book.id);
     }
 
-    function takeOut(i) {
-      setReturning(false);
-      const from = shown.pan;
-      const to = panFor(fits ? -1 : i);
-      write(i);
-      play(1300, u => {
-        show(i, smooth(u / 0.25), smooth((u - 0.16) / 0.62), smooth((u - 0.68) / 0.32), lerp(from, to, smooth(u / 0.3)));
-      }, () => show(i, 1, 1, 1, to));
-      window.scrollTo(0, top() + step * (i + 0.56)); // so that scrolling carries on from here
-    }
+    const already = books.find(b => b.id === opts.out);
+    if (already) takeOut(already, false);
 
-    function putBack(then) {
-      const { i, lift, turn, up, pan } = shown;
-      setReturning(true);
-      play(750, u => {
-        const v = 1 - u;
-        show(i, lift * smooth(v / 0.3), turn * smooth((v - 0.15) / 0.85), up * smooth((v - 0.7) / 0.3), pan); // no card appears on the way back
-      }, () => {
-        show(i, 0, 0, 0, pan);
-        setReturning(false);
-        if (then) then();
-        else window.scrollTo(0, top() + step * i);
-      });
-    }
-
-    function press(i) {
-      if (shown.turn > 0.5 && shown.i === i) { opts.open(books[i].id); return; }
-      if (shown.turn > 0.05 || shown.lift > 0.05) putBack(() => takeOut(i));
-      else takeOut(i);
-    }
-
-    // pressing the shelf or the space around it puts the book back
-    scene.addEventListener('click', e => {
-      if (!e.target.closest('button, .bs-card') && shown.turn > 0.5) putBack();
-    });
-
-    let waiting = false;
     const scrolled = () => {
-      if (!scene.isConnected) { window.removeEventListener('scroll', scrolled); return; }
+      if (!holder.isConnected) { window.removeEventListener('scroll', scrolled); return; }
       opts.onScroll(window.scrollY);
-      if (waiting || playing) return;
-      waiting = true;
-      requestAnimationFrame(() => { waiting = false; if (scene.isConnected && !playing) fromScroll(); });
     };
     window.addEventListener('scroll', scrolled, { passive: true });
-    // a finger or wheel takes over from a book that is still moving
-    const takeOver = () => { if (playing) { stop(); setReturning(false); fromScroll(); } };
-    let startY = 0;
-    scene.addEventListener('touchstart', e => { startY = e.touches[0].clientY; }, { passive: true });
-    scene.addEventListener('touchmove', e => { if (Math.abs(e.touches[0].clientY - startY) > 12) takeOver(); }, { passive: true });
-    scene.addEventListener('wheel', takeOver, { passive: true });
-
-    show(0, 0, 0, 0, panFor(fits ? -1 : 0));
     // come back to where you were
-    requestAnimationFrame(() => { if (opts.y) window.scrollTo(0, opts.y); if (!playing) fromScroll(); });
+    if (opts.y) requestAnimationFrame(() => window.scrollTo(0, opts.y));
   }
 
   return { mount };

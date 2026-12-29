@@ -604,42 +604,42 @@ a.learn { display: flex; align-items: center; justify-content: center; min-heigh
 .meaning input + input { font-size: 13px; }
 
 /* ---------- my shelf, as in the video: scroll and each book steps off ---------- */
-@font-face { font-family: 'DM Serif Display'; font-weight: 400; font-display: swap; src: url(fonts/dmserif-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
-@font-face { font-family: 'DM Serif Display'; font-weight: 400; font-display: swap; src: url(fonts/dmserif-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
-.bs-wrap { position: relative; }
-.bs-wrap.on-shelf > .lib { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; padding-bottom: calc(env(safe-area-inset-bottom) + 12px); }
-.bs-wrap.on-shelf .lib > * { flex-shrink: 0; }
-.bs-wrap.on-shelf .lib > .lib-body { flex: 1; min-height: 0; gap: 0; }
-.bs-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; margin: 0 -10px; border-radius: 28px; }
-.bs-top { position: absolute; left: 14px; right: 14px; top: 8px; z-index: 20; display: flex; align-items: center; gap: 8px; }
+.bs-scene { display: flex; flex-direction: column; }
+.bs-top { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .bs-top h2 { flex: 1; margin: 0; font-size: 18px; }
 .bs-sort { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: #fff; box-shadow: 0 4px 10px rgba(120, 70, 40, .08); font-size: 12px; font-weight: 600; color: var(--ink); }
-.bs-none { position: absolute; left: 16px; right: 16px; top: 56px; z-index: 4; display: flex; flex-direction: column; gap: 12px; }
-.bs-row { position: absolute; left: 0; top: 0; width: 0; z-index: 3; }
-.bs-book { position: absolute; }
-.bs-face { position: absolute; top: 0; height: 100%; padding: 0; border: 0; }
-.bs-spine { left: 0; width: 100%; transform-origin: right center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 0; overflow: hidden; border-radius: 4px 2px 2px 4px; background: var(--spine); }
-.bs-spine::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .22), rgba(255, 255, 255, .13) 28%, rgba(255, 255, 255, 0) 62%, rgba(0, 0, 0, .2)); pointer-events: none; }
-.bs-title { flex: 1; min-height: 0; overflow: hidden; writing-mode: vertical-rl; white-space: nowrap; text-overflow: ellipsis; font: 400 17px/1.15 'DM Serif Display', Georgia, serif; letter-spacing: .5px; text-transform: uppercase; color: var(--ink); }
-.bs-title.long { white-space: normal; font-size: 13px; line-height: 1.1; }
-.bs-author { flex: none; max-height: 45%; overflow: hidden; writing-mode: vertical-rl; font: 600 8px/1 Poppins, sans-serif; letter-spacing: .6px; text-transform: uppercase; white-space: nowrap; color: var(--by); }
-.bs-front { overflow: hidden; visibility: hidden; border-radius: 1px 6px 6px 1px; background: var(--spine); transform-origin: left center; }
-.bs-front img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.bs-front::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .25), rgba(255, 255, 255, .14) 5%, transparent 11%); pointer-events: none; }
-.bs-front > span { display: flex; flex-direction: column; justify-content: center; gap: 8px; height: 100%; padding: 12px; color: var(--ink); text-align: center; }
-.bs-front b { font: 400 20px/1.15 'DM Serif Display', Georgia, serif; }
-.bs-front small { font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--by); }
-.bs-book.out .bs-front { box-shadow: 0 12px 24px rgba(90, 55, 30, .35); }
-.bs-scene.returning .bs-front { pointer-events: none; }
-.bs-plank { position: absolute; left: 14px; right: 14px; z-index: 2; height: 14px; border-radius: 7px; background: #e6bd9b; box-shadow: inset 0 3px 0 rgba(255, 255, 255, .45), 0 12px 18px rgba(90, 55, 30, .18); }
-.bs-card { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 10; visibility: hidden; display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 22px; background: #fff; box-shadow: 0 10px 24px rgba(120, 70, 40, .14); }
-.bs-card h3 { margin: 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
-.bs-by { font-size: 12.5px; font-weight: 500; color: #d2553f; }
+.bs-none { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+/* three books to a shelf, face out, standing on a light ledge */
+.bs-row, .bs-marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; padding: 0 10px; }
+.bs-row { align-items: end; min-height: 176px; padding-top: 24px; }
+.bs-place { display: flex; justify-content: center; min-width: 0; }
+.shelf-book { display: block; width: 100%; max-width: 104px; padding: 0; border: 0; background: none; }
+.bs-cover { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 2px 6px 6px 2px; background: var(--c); box-shadow: 7px 4px 14px rgba(90, 55, 30, .26); }
+.bs-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bs-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .22), rgba(255, 255, 255, .2) 5%, transparent 11%); pointer-events: none; }
+.bs-blank { display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 100%; padding: 8px 9px; color: #fff; text-align: center; }
+.bs-blank b { font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+.bs-blank small { font-size: 8.5px; letter-spacing: .6px; text-transform: uppercase; overflow-wrap: anywhere; }
+.bs-plank { position: relative; height: 13px; margin: 0 -4px; border-radius: 3px; background: linear-gradient(#fffdfb, #f3e6da); box-shadow: inset 0 -4px 0 #e8d5c4, 0 14px 18px rgba(120, 80, 50, .17); }
+.bs-marks { padding-top: 9px; }
+.bs-marks .progress { justify-self: center; width: 100%; max-width: 104px; height: 5px; }
+/* the one you take down */
+.bs-out { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: 14px; max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 16px); touch-action: none; }
+.bs-veil { position: fixed; inset: 0; background: rgba(249, 242, 238, .93); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.bs-close { position: relative; flex: none; align-self: flex-start; font-size: 17px; font-weight: 600; }
+.bs-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.bs-big { flex: none; padding: 0; border: 0; background: none; }
+.bs-big .bs-cover { height: 100%; aspect-ratio: auto; border-radius: 3px 9px 9px 3px; box-shadow: 14px 16px 34px rgba(90, 55, 30, .32); }
+.bs-big .bs-blank b { font-size: 24px; }
+.bs-big .bs-blank small { font-size: 11px; }
+.bs-card { position: relative; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 24px; background: #fff; box-shadow: 0 10px 28px rgba(120, 70, 40, .16); }
+.bs-card h3 { margin: 0; font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+.bs-by { font-size: 13px; font-weight: 500; color: #d2553f; }
 .bs-card .progress { flex: none; margin-top: 4px; }
-.bs-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-left: 10px; border-left: 4px solid var(--postit); font: italic 13.5px/1.45 "Iowan Old Style", Palatino, Georgia, serif; }
-.bs-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
-.bs-open { min-height: 42px; padding: 0 22px; border: 0; border-radius: 21px; background: var(--cta); color: #fff; box-shadow: 0 8px 16px rgba(216, 99, 42, .3); font-weight: 600; font-size: 13.5px; }
-.bs-stars { font-size: 13px; font-weight: 700; letter-spacing: 1px; color: #e09a26; }
+.bs-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-left: 10px; border-left: 4px solid var(--postit); font: italic 14px/1.45 "Iowan Old Style", Palatino, Georgia, serif; }
+.bs-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.bs-open { min-height: 46px; padding: 0 26px; border: 0; border-radius: 23px; background: var(--cta); color: #fff; box-shadow: 0 8px 16px rgba(216, 99, 42, .3); font-weight: 600; font-size: 14px; }
+.bs-stars { font-size: 14px; font-weight: 700; letter-spacing: 1px; color: #e09a26; }
 
 /* ---------- magic: a trick, and its two videos ---------- */
 .trick { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 24px; background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .1); }
