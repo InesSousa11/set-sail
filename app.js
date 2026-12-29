@@ -1684,7 +1684,9 @@
   function finishBook(book) {
     book.status = 'read';
     book.finished = Date.now();
-    if (book.pages) book.page = book.pages;
+    // the last pages count, unless you never noted where you were
+    if (book.pages && book.page > 0) turnTo(book, book.pages);
+    else if (book.pages) book.page = book.pages;
     if (state.reading && state.reading.bookId === book.id) state.reading = null;
     state.sessions.unshift({
       id: Store.uid(), date: Date.now(), goalId: 'reading', questId: '', title: `Finished ${book.title}`,
@@ -1842,6 +1844,192 @@
     h('b', { class: 'book-title' }, book.title),
     h('span', { class: 'book-author' }, book.author));
 
+  /* ---------- reading days: your streak, and when you will finish ---------- */
+
+  // Days are counted as whole numbers, so that tomorrow is always one more than today.
+  const dayNumber = ms => Math.round(new Date(ms).setHours(0, 0, 0, 0) / 86400000);
+  const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+  // Pages read on each day, for one book or for all of them.
+  function pagesByDay(bookId) {
+    const days = new Map();
+    state.log.forEach(e => {
+      if (bookId && e.bookId !== bookId) return;
+      const day = dayNumber(e.date);
+      days.set(day, (days.get(day) || 0) + e.pages);
+    });
+    days.forEach((n, day) => days.set(day, Math.max(0, n))); // a page number put right takes away, never below nothing
+    return days;
+  }
+
+  // The days you read: pages noted, a reading by the fire, or a day you marked yourself.
+  function readingDays() {
+    const days = new Set(Object.keys(state.marked).map(Number));
+    pagesByDay().forEach((n, day) => { if (n > 0) days.add(day); });
+    state.sessions.forEach(s => { if (s.questId === 'read') days.add(dayNumber(s.date)); });
+    return days;
+  }
+
+  function streakOf(days) {
+    const today = dayNumber(Date.now());
+    let current = 0;
+    // until today is over, yesterday's streak is still alive
+    for (let day = days.has(today) ? today : today - 1; days.has(day); day--) current++;
+    let best = 0;
+    let run = 0;
+    let last = null;
+    [...days].sort((a, b) => a - b).forEach(day => {
+      run = last !== null && day === last + 1 ? run + 1 : 1;
+      best = Math.max(best, run);
+      last = day;
+    });
+    return { current, best, today: days.has(today) };
+  }
+
+  /* When will this book be finished? Your pace is the average of pages a day since you began
+     noting them, with each week further back counting half as much. Days without reading count
+     as nothing, so a break pushes the date out and a good week brings it closer. */
+  function forecast(book) {
+    const left = book.pages - book.page;
+    if (!book.pages || left <= 0) return null;
+    const days = pagesByDay(book.id);
+    if (![...days.values()].some(n => n > 0)) return { unknown: true };
+    const today = dayNumber(Date.now());
+    const readToday = days.get(today) > 0;
+    const end = readToday ? today : today - 1; // today only counts once you have read
+    const from = Math.max(Math.min(...days.keys()), end - 59);
+    let pages = 0;
+    let weight = 0;
+    for (let day = from; day <= end; day++) {
+      const w = 0.5 ** ((end - day) / 7);
+      pages += w * (days.get(day) || 0);
+      weight += w;
+    }
+    const rate = weight ? pages / weight : 0;
+    if (rate < 1) return { paused: true };
+    const need = Math.ceil(left / rate);
+    return { rate: Math.round(rate), away: readToday ? need : need - 1, early: end - from < 2 };
+  }
+
+  const finishDay = away => (away === 0 ? 'today' : away === 1 ? 'tomorrow'
+    : inDays(away).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(away > 300 ? { year: 'numeric' } : {}) }));
+
+  function forecastLine(book) {
+    const f = forecast(book);
+    if (!f) return '';
+    if (f.unknown) return 'Note your page as you read, and I’ll work out when you’ll finish.';
+    if (f.paused) return 'This one is resting. Read a few pages and a finish date comes back.';
+    if (f.away > 365) return `At about ${plural(f.rate, 'page')} a day, more than a year to go.`;
+    return `You’ll finish ${f.away > 1 ? 'around ' : ''}${finishDay(f.away)}, at about ${plural(f.rate, 'page')} a day.${f.early ? ' An early guess.' : ''}`;
+  }
+
+  // Every change of page goes in the log: it feeds the streak and the finish date.
+  function turnTo(book, page) {
+    const next = Math.max(0, book.pages ? Math.min(Math.round(page), book.pages) : Math.round(page));
+    if (next !== book.page) state.log.push({ date: Date.now(), bookId: book.id, pages: next - book.page });
+    book.page = next;
+  }
+
+  const flame = () => svg('<path fill="currentColor" d="M13.6 1.8c.5 3.4-1.3 5.1-3.1 6.900C8.6 10.6 5.500 12.800 5.500 16.200a6.500 6.500 0 0 0 13 0c0-2.400-.9-4.300-2.200-5.700c-.2 1.4-1 2.300-2.100 2.800c.8-3.900-.100-8.500-.6-11.500z"/>', '0 0 24 24', 'flame');
+
+  // Do something that may count as reading; the first time in a day, cheer.
+  function celebrating(act) {
+    const today = dayNumber(Date.now());
+    const had = readingDays().has(today);
+    act();
+    const days = readingDays();
+    if (had || !days.has(today)) return;
+    const n = streakOf(days).current;
+    const pop = h('div', { class: 'streak-pop', role: 'status' }, flame(), h('b', {}, n), h('span', {}, n === 1 ? 'day. Your streak has begun!' : 'days in a row!'));
+    document.body.append(pop);
+    setTimeout(() => pop.remove(), 2400);
+  }
+
+  // "I'm on page …": the quickest way to note what you read.
+  function pageTurn(book) {
+    const input = h('input', { type: 'number', inputmode: 'numeric', min: 0, 'aria-label': `Page you are on in ${book.title}` });
+    input.value = book.page || '';
+    return h('form', {
+      class: 'page-turn',
+      onsubmit: e => {
+        e.preventDefault();
+        if (input.value === '' || Number(input.value) === book.page) return;
+        input.blur();
+        celebrating(() => turnTo(book, Number(input.value)));
+        save();
+        if (book.pages && book.page >= book.pages && confirm(`Finished “${book.title}”?`)) { finishBook(book); return; }
+        render();
+      }
+    },
+      h('span', {}, 'I’m on page'),
+      input,
+      h('button', { type: 'submit' }, 'Save'));
+  }
+
+  const MILESTONES = [3, 7, 14, 30, 100, 365];
+
+  function trackerPage(page) {
+    const days = readingDays();
+    const streak = streakOf(days);
+    const today = dayNumber(Date.now());
+    const now = new Date();
+    const month = page.month ?? now.getFullYear() * 12 + now.getMonth();
+    const year = Math.floor(month / 12);
+    const index = month % 12;
+    const dates = Array.from({ length: new Date(year, index + 1, 0).getDate() }, (_, i) => new Date(year, index, i + 1));
+    const read = pagesByDay();
+    const thisMonth = dates.map(d => dayNumber(d.getTime()));
+    const turnMonth = by => { page.month = month + by; render(); };
+    // a day you forgot can be put right for a week
+    const mark = day => {
+      if (state.marked[day]) delete state.marked[day];
+      else if (!days.has(day)) { celebrating(() => { state.marked[day] = 1; }); }
+      else return;
+      save();
+      render();
+    };
+    const next = MILESTONES.find(n => n > streak.current);
+    const reading = readingNow();
+
+    return [
+      pageHead('Reading streak'),
+      h('div', { class: 'pad tracker' },
+        h('div', { class: `streak-hero${streak.today ? ' lit' : ''}` },
+          flame(),
+          h('b', {}, streak.current),
+          h('p', {}, streak.current === 1 ? 'day in a row' : 'days in a row'),
+          streak.best > streak.current && h('p', { class: 'soft small' }, `Your best: ${plural(streak.best, 'day')}`)),
+        h('section', { class: 'card today-card' },
+          h('h2', {}, streak.today ? 'You have read today.' : streak.current ? 'Read today to keep your streak.' : 'Read today to start a streak.'),
+          reading.map(book => h('div', { class: 'today-book' }, h('b', {}, book.title), pageTurn(book))),
+          !streak.today && h('button', { type: 'button', class: 'ghost', onclick: () => mark(today) }, 'I read today')),
+        h('section', { class: 'card' },
+          h('div', { class: 'cal-head' },
+            h('button', { type: 'button', 'aria-label': 'Month before', onclick: () => turnMonth(-1) }, '‹'),
+            h('h2', {}, new Date(year, index, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })),
+            h('button', { type: 'button', 'aria-label': 'Month after', disabled: month >= now.getFullYear() * 12 + now.getMonth(), onclick: () => turnMonth(1) }, '›')),
+          h('div', { class: 'cal' },
+            ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(letter => h('span', { class: 'cal-day-name' }, letter)),
+            Array.from({ length: (new Date(year, index, 1).getDay() + 6) % 7 }, () => h('span', {})),
+            dates.map(date => {
+              const day = dayNumber(date.getTime());
+              const done = days.has(day);
+              const open = day <= today && day > today - 7;
+              return h(open ? 'button' : 'span', {
+                class: `day${done ? ' done' : ''}${day === today ? ' today' : ''}`,
+                type: open ? 'button' : null,
+                'aria-label': `${date.getDate()} ${date.toLocaleDateString('en-GB', { month: 'long' })}${done ? ', read' : ''}`,
+                onclick: open ? () => mark(day) : null
+              }, date.getDate());
+            })),
+          h('p', { class: 'soft small center-text' }, `${plural(thisMonth.filter(d => days.has(d)).length, 'day')} read · ${plural(thisMonth.reduce((sum, d) => sum + (read.get(d) || 0), 0), 'page')}`)),
+        h('section', { class: 'card' },
+          h('div', { class: 'milestones' }, MILESTONES.map(n => h('div', { class: `milestone${streak.best >= n ? ' won' : ''}`, 'aria-label': `${n} days in a row${streak.best >= n ? ', reached' : ''}` }, flame(), h('b', {}, n)))),
+          h('p', { class: 'soft small center-text' }, next ? `${plural(next - streak.current, 'day')} to your ${next}-day flame.` : 'Every flame is yours.')))
+    ];
+  }
+
   /* ---------- your shelves, all on one page ---------- */
 
   const surname = author => (author.trim().split(/\s+/).pop() || '').toLowerCase();
@@ -1874,15 +2062,26 @@
       stars: b.status !== 'read' ? '' : b.rating === -1 ? 'Hated it' : b.rating ? '★'.repeat(b.rating) : '',
       line: line ? `“${line.text.length > 90 ? `${line.text.slice(0, 87)}…` : line.text}”` : '',
       lineColour: line && line.colour ? POSTITS[line.colour] : '',
-      progress: share === null ? null : () => [bar(share), h('p', { class: 'soft small' }, `Page ${b.page} of ${b.pages}`)]
+      progress: share === null ? null : () => {
+        const f = forecast(b);
+        return [bar(share), h('p', { class: 'soft small' }, `Page ${b.page} of ${b.pages}${f && f.rate && f.away <= 365 ? ` · done ${finishDay(f.away)}` : ''}`)];
+      }
     };
+  }
+
+  function emptyWords(page, shelf) {
+    if (page.stars) return 'No finished books match.';
+    if (page.genre && page.author) return 'Nothing here matches.';
+    if (page.author) return `Nothing by ${page.author} here yet.`;
+    if (page.genre) return page.genre === 'other' ? 'Nothing here yet.' : `No ${genreName(page.genre).toLowerCase()} books here yet.`;
+    return shelf.empty;
   }
 
   // One shelf. Among the others it shows a single ledge; alone it shows every book on it.
   // `redraw` rebuilds the shelves under the top of the island, which stays as it is.
   function shelfSection(page, shelf, redraw) {
     // stars are only given to finished books, so that filter is only used on their shelf
-    const books = booksOn(shelf.id, page.genre).filter(b => !page.stars || String(b.rating) === page.stars);
+    const books = booksOn(shelf.id, page.genre).filter(b => (!page.author || b.author === page.author) && (!page.stars || String(b.rating) === page.stars));
     const alone = page.only === shelf.id;
     const byStars = state.corner.by === 'stars';
     const show = only => { page.only = only; page.out = ''; page.y = 0; redraw(); window.scrollTo(0, 0); };
@@ -1891,7 +2090,7 @@
     afterRender.push(() => Bookshelf.mount({
       holder,
       books: (alone ? books : books.slice(0, Bookshelf.perShelf)).map(standing),
-      empty: page.stars ? 'No finished books match.' : !page.genre ? shelf.empty : page.genre === 'other' ? 'Nothing here yet.' : `No ${genreName(page.genre).toLowerCase()} books here yet.`,
+      empty: emptyWords(page, shelf),
       out: page.out,
       onOut: id => { page.out = id; },
       open: id => push({ name: 'book', id })
@@ -1928,28 +2127,33 @@
     return { pill, show };
   }
 
-  // All, or one genre, or a number of stars, or both.
+  // All, or one genre, one author, a number of stars, or any of them together.
+  // Each list holds only what is on your shelves.
   function filterBar(page, redraw) {
     const kinds = [...Object.keys(GENRES), 'other'].filter(id => state.books.some(b => (b.genre || 'other') === id));
+    const authors = [...new Set(state.books.map(b => b.author).filter(Boolean))].sort((a, b) => surname(a).localeCompare(surname(b)) || a.localeCompare(b));
+    const given = STARS.filter(([v]) => state.books.some(b => b.status === 'read' && String(b.rating) === v));
     if (page.genre && !kinds.includes(page.genre)) page.genre = '';
-    const set = (genre, stars) => {
-      page.genre = genre;
-      page.stars = stars;
-      page.out = '';
-      if (stars && page.only !== 'read') page.only = ''; // only finished books have stars
+    if (page.author && !authors.includes(page.author)) page.author = '';
+    if (page.stars && !given.some(([v]) => v === page.stars)) page.stars = '';
+    const set = change => {
+      Object.assign(page, change, { out: '' });
+      if (page.stars && page.only !== 'read') page.only = ''; // only finished books have stars
       mark();
       redraw();
     };
-    const all = h('button', { type: 'button', class: 'lib-all', onclick: () => set('', '') }, 'All');
-    const genre = filterPick('Genre', kinds.map(id => [id, genreName(id)]), value => set(value, page.stars || ''));
-    const stars = filterPick('Stars', STARS, value => set(page.genre || '', value));
+    const all = h('button', { type: 'button', class: 'lib-all', onclick: () => set({ genre: '', author: '', stars: '' }) }, 'All');
+    const picks = [
+      ['genre', kinds.length > 0 && filterPick('Genre', kinds.map(id => [id, genreName(id)]), value => set({ genre: value }))],
+      ['author', authors.length > 0 && filterPick('Author', authors.map(a => [a, a]), value => set({ author: value }))],
+      ['stars', given.length > 0 && filterPick('Stars', given, value => set({ stars: value }))]
+    ].filter(([, pick]) => pick);
     function mark() {
-      all.setAttribute('aria-pressed', String(!page.genre && !page.stars));
-      genre.show(page.genre || '');
-      stars.show(page.stars || '');
+      all.setAttribute('aria-pressed', String(!page.genre && !page.author && !page.stars));
+      picks.forEach(([key, pick]) => pick.show(page[key] || ''));
     }
     mark();
-    return h('div', { class: 'lib-filters', role: 'group', 'aria-label': 'Show' }, all, genre.pill, stars.pill);
+    return h('div', { class: 'lib-filters', role: 'group', 'aria-label': 'Show' }, all, picks.map(([, pick]) => pick.pill));
   }
 
   // Comes back to the same spot on a long page.
@@ -1982,9 +2186,7 @@
   }
 
   function nookPage(goal, page) {
-    const read = state.books.filter(b => b.status === 'read').length;
-    const count = state.passages.length;
-    const minutes = minutesOf(goalSessions('reading'));
+    const streak = streakOf(readingDays());
     const body = h('div', { class: 'lib-body' });
     const draw = () => {
       const listed = (page.query || '').trim() || !state.books.length;
@@ -2002,7 +2204,7 @@
     search.addEventListener('blur', () => { page.typing = false; });
 
     const lib = h('div', { class: 'lib' },
-      h('header', { class: 'lib-top' },
+      h('header', { class: 'page-head' },
         // from a single shelf, back leads to all of them
         backButton('Back', () => {
           if (!page.only) { pop(); return; }
@@ -2012,11 +2214,12 @@
           redraw();
           window.scrollTo(0, 0);
         }),
-        h('div', { class: 'lib-name' },
-          h('h1', {}, 'Book Island'),
-          h('p', { class: 'soft small' }, [`${read} ${read === 1 ? 'book' : 'books'} read`, count && `${count} kept`, minutes && `${duration(minutes)} by the fire`].filter(Boolean).join(' · '))),
-        h('button', { class: 'round add-book', 'aria-label': 'Add a book', onclick: () => push({ name: 'book', id: '' }) },
-          svg('<path d="M5 4h9a2 2 0 0 1 2 2v3M5 4a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6M5 4v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.5 13v8M13.5 17h8" stroke="#d8632a" stroke-width="2.6" stroke-linecap="round"/>'))),
+        h('h1', {}, 'Book Island'),
+        h('div', { class: 'head-actions' },
+          h('button', { type: 'button', class: `streak-chip${streak.today ? ' lit' : ''}`, 'aria-label': `Reading streak: ${plural(streak.current, 'day')}. Open your reading calendar`, onclick: () => push({ name: 'tracker' }) },
+            flame(), h('b', {}, streak.current)),
+          h('button', { class: 'round add-book', 'aria-label': 'Add a book', onclick: () => push({ name: 'book', id: '' }) },
+            svg('<path d="M5 4h9a2 2 0 0 1 2 2v3M5 4a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6M5 4v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.5 13v8M13.5 17h8" stroke="#d8632a" stroke-width="2.6" stroke-linecap="round"/>')))),
       h('form', { class: 'lib-search', role: 'search', onsubmit: e => { e.preventDefault(); search.blur(); } },
         search,
         h('button', { type: 'button', class: 'search-go', 'aria-label': 'Search', onclick: () => search.focus() },
@@ -2074,10 +2277,12 @@
   function endReading(book, reached, finished) {
     const minutes = Math.min(240, Math.max(1, Math.round((Date.now() - state.reading.start) / 60000)));
     state.reading = null;
-    if (Number(reached) > 0) book.page = book.pages ? Math.min(Number(reached), book.pages) : Number(reached);
-    state.sessions.unshift({
-      id: Store.uid(), date: Date.now(), goalId: 'reading', questId: 'read', title: `Read ${book.title}`,
-      story: `You read ${book.title} for ${duration(minutes)}.`, minutes, note: '', feeling: '', bookId: book.id
+    celebrating(() => {
+      if (Number(reached) > 0) turnTo(book, Number(reached));
+      state.sessions.unshift({
+        id: Store.uid(), date: Date.now(), goalId: 'reading', questId: 'read', title: `Read ${book.title}`,
+        story: `You read ${book.title} for ${duration(minutes)}.`, minutes, note: '', feeling: '', bookId: book.id
+      });
     });
     state.bounty += minutes * Store.PER_MINUTE;
     save();
@@ -2308,7 +2513,10 @@
           const was = Store.slug(book.title);
           const now = Store.slug(d.title);
           if (was !== now && state.keys[was] && !state.keys[now]) state.keys[now] = state.keys[was];
+          const reached = book.status === 'reading' && d.status === 'reading' ? d.page : null;
+          if (reached !== null) d.page = book.page;
           Object.assign(book, d);
+          if (reached !== null) celebrating(() => turnTo(book, reached));
         } else state.books.push({ ...d, id: Store.uid(), added: Date.now(), finished: 0 });
         save();
         pop();
@@ -2408,7 +2616,9 @@
           book.pages > 0
             ? [bar(book.page / book.pages), h('p', { class: 'soft small center-text' }, `Page ${book.page} of ${book.pages}`)]
             : h('button', { class: 'link center', onclick: edit }, 'Add its pages to see how far you are'),
-          pace(book) && h('p', { class: 'small center-text' }, pace(book)),
+          forecastLine(book) && h('p', { class: 'small center-text forecast' }, forecastLine(book)),
+          pageTurn(book),
+          pace(book) && h('p', { class: 'soft small center-text' }, pace(book)),
           h('button', { class: 'cta', onclick: () => readBook(book) }, 'Read'),
           h('button', { class: 'link center', onclick: finish }, 'I finished it')
         ],
@@ -2720,7 +2930,7 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
+    read: readPage, tracker: trackerPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {
