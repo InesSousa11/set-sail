@@ -1831,39 +1831,10 @@
         }, 'Delete')));
   }
 
-  // A book you can almost pick up: its spine takes the colour of the cover's edge.
-  const tints = new Map();
-  function tintFrom(image) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 20;
-    canvas.height = 30;
-    const pen = canvas.getContext('2d', { willReadFrequently: true });
-    pen.drawImage(image, 0, 0, 20, 30);
-    const data = pen.getImageData(0, 0, 4, 30).data;
-    const sum = [0, 0, 0];
-    for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += data[i + c];
-    let rgb = sum.map(v => v / (data.length / 4));
-    const light = (rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) / 255;
-    // never so pale that it melts into the page, never pitch black
-    if (light > 0.62) rgb = rgb.map(v => v * (0.62 / light));
-    if (light < 0.14) rgb = rgb.map(v => v + 36);
-    return `rgb(${rgb.map(Math.round).join(',')})`;
-  }
-
-  function book3d(book, size = '') {
-    const holder = h('span', { class: `b3 ${size}`, style: `--spine:${tints.get(book.cover) || colourOf(book)}` });
-    let face;
-    if (book.cover) {
-      face = h('img', {
-        class: 'b3-cover cover', src: book.cover, alt: `Cover of ${book.title}`,
-        onload: e => {
-          if (!tints.has(book.cover)) tints.set(book.cover, tintFrom(e.target));
-          holder.style.setProperty('--spine', tints.get(book.cover));
-        }
-      });
-    } else face = h('span', { class: 'b3-cover cover blank' }, h('b', {}, book.title), h('span', {}, book.author));
-    holder.append(h('span', { class: 'b3-spine' }), face, h('span', { class: 'b3-fold' }), h('span', { class: 'b3-pages' }), h('span', { class: 'b3-ribbon' }));
-    return holder;
+  // A book is shown as its own picture, whole: nothing trimmed, rounded or painted over it.
+  function bookFace(book) {
+    if (book.cover) return h('img', { class: 'whole-cover', src: book.cover, alt: `Cover of ${book.title}` });
+    return h('span', { class: 'whole-cover blank', style: `background:${colourOf(book)}` }, h('b', {}, book.title), h('span', {}, book.author));
   }
 
   /* Three shelves, each with its own little book. */
@@ -1884,7 +1855,7 @@
   ];
 
   const bookCard = book => h('button', { class: 'book-card', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book) },
-    book3d(book),
+    bookFace(book),
     h('b', { class: 'book-title' }, book.title),
     h('span', { class: 'book-author' }, book.author));
 
@@ -1951,7 +1922,7 @@
     const typed = (page.query || '').trim();
     if (!typed) {
       return h('div', { class: 'empty-shelf' },
-        book3d({ title: 'Your first book', author: '', cover: '' }),
+        bookFace({ title: 'Your first book', author: '', cover: '' }),
         h('p', { class: 'soft' }, 'Your shelves are empty. Add the books you have read and the ones you want to.'),
         h('button', { class: 'cta', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
         h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list'));
@@ -2087,7 +2058,7 @@
       h('div', { class: 'sheet nook center-text' },
         h('h1', {}, 'Put the phone down'),
         h('p', { class: 'soft' }, `Enjoy ${book.title}. I’ll keep the time.`),
-        h('div', { class: 'center' }, book3d(book)),
+        h('div', { class: 'center' }, bookFace(book)),
         page.ending
           ? [
             h('label', {}, 'Page you reached (optional)', reached),
@@ -2120,12 +2091,30 @@
         }
         const still = findBook(book.id);
         if (!still) continue;
-        if (picture && !still.cover) still.cover = picture;
+        if (picture && !still.cover) { still.cover = picture; still.whole = true; }
         if (genre && !still.genre) still.genre = genre;
         still.tried = still.genreTried = true;
         save();
         const page = nav.stack.at(-1);
         if (page && page.name === 'goal' && !page.editing && !page.typing) render();
+      }
+      // covers saved earlier were trimmed to one shape: fetch those pictures again, whole
+      while ((book = state.books.find(b => b.cover && !b.whole))) {
+        const trimmed = book.cover;
+        let picture = '';
+        try {
+          picture = await uncut(book);
+        } catch (e) {
+          if (e.message !== '404') break;
+        }
+        const still = findBook(book.id);
+        if (!still) continue;
+        const swapped = picture && still.cover === trimmed;
+        if (swapped) still.cover = picture;
+        still.whole = true;
+        save();
+        const page = nav.stack.at(-1);
+        if (swapped && page && page.name === 'goal' && !page.editing && !page.typing) render();
       }
     } finally {
       fetching = false;
@@ -2159,6 +2148,7 @@
       const picture = await coverFrom(await Covers.picture(id));
       if (!picture) throw new Error('unreadable');
       page.draft.cover = picture;
+      page.draft.whole = true;
       page.covers = null;
     } catch (e) {
       alert('That cover could not be fetched. Try another.');
@@ -2166,23 +2156,68 @@
     if (nav.stack.at(-1) === page) render();
   }
 
-  // A tall crop, the shape of a book.
-  function makeCover(url) {
+  // The whole picture, only made smaller. `trim` cuts it as covers used to be saved, to recognise those.
+  function makeCover(url, trim) {
     return new Promise(resolve => {
       const image = new Image();
       image.onload = () => {
         const canvas = document.createElement('canvas');
-        canvas.width = 240;
-        canvas.height = 360;
-        const scale = Math.max(240 / image.naturalWidth, 360 / image.naturalHeight);
+        const fit = Math.min(1, 480 / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = trim ? 240 : Math.round(image.naturalWidth * fit);
+        canvas.height = trim ? 360 : Math.round(image.naturalHeight * fit);
+        const scale = trim ? Math.max(240 / image.naturalWidth, 360 / image.naturalHeight) : fit;
         const w = image.naturalWidth * scale;
         const ht = image.naturalHeight * scale;
-        canvas.getContext('2d').drawImage(image, (240 - w) / 2, (360 - ht) / 2, w, ht);
-        resolve(canvas.toDataURL('image/jpeg', 0.75));
+        canvas.getContext('2d').drawImage(image, (canvas.width - w) / 2, (canvas.height - ht) / 2, w, ht);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
       };
       image.onerror = () => resolve('');
       image.src = url;
     });
+  }
+
+  // A picture boiled down to a few dots, to tell whether two are the same cover.
+  function dots(url) {
+    return new Promise(resolve => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 24;
+        canvas.height = 36;
+        const pen = canvas.getContext('2d', { willReadFrequently: true });
+        pen.drawImage(image, 0, 0, 24, 36);
+        resolve({ width: image.naturalWidth, height: image.naturalHeight, data: pen.getImageData(0, 0, 24, 36).data });
+      };
+      image.onerror = () => resolve(null);
+      image.src = url;
+    });
+  }
+
+  // The picture a trimmed cover was cut from, found again among the catalogue's covers.
+  async function uncut(book) {
+    const mine = await dots(book.cover);
+    if (!mine || mine.width !== 240 || mine.height !== 360) return '';
+    const found = await Covers.match(book.title, book.author);
+    const ids = [...new Set([found.cover, ...await Covers.choices(book.title, book.author)].filter(Boolean))];
+    let best = { apart: 14, picture: '' }; // further apart than this and it is another cover
+    for (const id of ids) {
+      let url = '';
+      try {
+        url = URL.createObjectURL(await Covers.picture(id));
+      } catch (e) {
+        if (e.message === '404') continue;
+        throw e;
+      }
+      const theirs = await dots(await makeCover(url, true));
+      if (theirs) {
+        let sum = 0;
+        for (let i = 0; i < mine.data.length; i += 4) for (let c = 0; c < 3; c++) sum += Math.abs(mine.data[i + c] - theirs.data[i + c]);
+        const apart = sum / (mine.data.length / 4 * 3);
+        if (apart < best.apart) best = { apart, picture: await makeCover(url) };
+      }
+      URL.revokeObjectURL(url);
+    }
+    return best.picture;
   }
 
   function pickCover(draft) {
@@ -2195,6 +2230,7 @@
       URL.revokeObjectURL(url);
       if (!picture) { alert('That picture could not be opened.'); return; }
       draft.cover = picture;
+      draft.whole = true;
       render();
     };
     picker.click();
@@ -2234,7 +2270,7 @@
       }
     },
       h('div', { class: 'book-top' },
-        book3d(d.title ? d : { ...d, title: 'Your book' }),
+        bookFace(d.title ? d : { ...d, title: 'Your book' }),
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'ghost', disabled: page.looking, onclick: () => showCovers(page) }, page.looking ? 'Looking…' : 'Choose a cover'),
           h('button', { type: 'button', class: 'ghost', onclick: () => pickCover(d) }, 'Use my photo')),
@@ -2321,7 +2357,7 @@
         h('button', { class: 'round edit-book', 'aria-label': 'Edit this book', onclick: edit },
           svg('<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'))),
       h('div', { class: 'pad book-view' },
-        h('div', { class: 'book-hero' }, book3d(book)),
+        h('div', { class: 'book-hero' }, bookFace(book)),
         h('div', { class: 'book-heading' }, h('h2', { class: 'book-name' }, book.title), h('span', { class: 'book-author' }, book.author)),
         book.status === 'reading' && [
           book.pages > 0
@@ -2389,7 +2425,7 @@
       nookHeader(),
       h('div', { class: 'sheet nook center-text' },
         h('h1', {}, 'You finished it!'),
-        h('div', { class: 'center' }, book3d(book)),
+        h('div', { class: 'center' }, bookFace(book)),
         h('p', {}, book.author ? `${book.title} by ${book.author}` : book.title),
         h('p', { class: 'reward' }, `+ ${money(BOOK_REWARD)} doubloons`),
         h('p', { class: 'label' }, 'How was it?'),

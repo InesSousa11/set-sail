@@ -107,7 +107,7 @@ const Store = (() => {
       status: ['want', 'reading', 'read'].includes(b.status) ? b.status : 'want',
       page: Math.max(0, Number(b.page) || 0), pages: Math.max(0, Number(b.pages) || 0),
       by: /^\d{4}-\d{2}-\d{2}$/.test(b.by) ? b.by : '', borrowed: Boolean(b.borrowed), returned: Boolean(b.returned),
-      thoughts: text(b.thoughts), cover: typeof b.cover === 'string' && b.cover.startsWith('data:image/') ? b.cover : '',
+      thoughts: text(b.thoughts), cover: typeof b.cover === 'string' && b.cover.startsWith('data:image/') ? b.cover : '', whole: Boolean(b.whole),
       added: Number(b.added) || Date.now(), finished: Number(b.finished) || 0, tried: Boolean(b.tried),
       genre: Object.prototype.hasOwnProperty.call(GENRES, b.genre) ? b.genre : '', genreTried: Boolean(b.genreTried),
       rating: [-1, 1, 2, 3, 4, 5].includes(b.rating) ? b.rating : 0 // -1 is "hated it"

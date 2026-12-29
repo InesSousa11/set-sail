@@ -75,11 +75,17 @@ const Bookshelf = (() => {
       layer.addEventListener('wheel', keep, { passive: false });
       holder.append(layer);
 
-      // as big as the room allows, in a book's shape
-      const room = stage.getBoundingClientRect();
-      const tall = Math.max(120, Math.min(room.height, 340, room.width * 0.7 * 1.5));
-      big.style.width = `${Math.round(tall * 2 / 3)}px`;
-      big.style.height = `${Math.round(tall)}px`;
+      // as big as the room allows, in the picture's own shape
+      const picture = place.querySelector('img');
+      const size = () => {
+        const shape = picture && picture.naturalWidth ? picture.naturalWidth / picture.naturalHeight : 2 / 3;
+        const room = stage.getBoundingClientRect();
+        const tall = Math.max(120, Math.min(room.height, 340, room.width * 0.75 / shape));
+        big.style.width = `${Math.round(tall * shape)}px`;
+        big.style.height = `${Math.round(tall)}px`;
+      };
+      size();
+      if (picture && !picture.naturalWidth) picture.addEventListener('load', size, { once: true });
 
       held = { place, layer, big, card, veil, leaving: false };
       opts.onOut(book.id);
