@@ -2028,6 +2028,18 @@
   const miniCover = book => (book.cover ? h('img', { class: 'mini-cover', src: book.cover, alt: '' })
     : h('span', { class: 'mini-cover blank', style: `background:${colourOf(book)}` }, book.title.slice(0, 1)));
 
+  // Books read the same day step down one diagonal, however many; a lone one is a little smaller.
+  function dayStack(books) {
+    const n = books.length;
+    const size = n === 1 ? 0.8 : [0, 0, 0.72, 0.64, 0.58][n] || 0.54;
+    return books.map((book, i) => {
+      const step = n === 1 ? 0 : (1 - size) / (n - 1);
+      const left = n === 1 ? (1 - size) / 2 : i * step;
+      const top = n === 1 ? 1 - size : i * step;
+      return h('span', { class: 'day-slot', style: `left:${left * 100}%;top:${top * 100}%;width:${size * 100}%;height:${size * 100}%` }, miniCover(book));
+    });
+  }
+
   // A small window over the calendar.
   function popUp(title, close, ...content) {
     return h('div', { class: 'pop-layer' },
@@ -2115,6 +2127,35 @@
       h('p', {}, h('span', {}, label), h('b', {}, `${done} of ${plural(goal, word)}`)),
       bar(done / goal));
 
+    // one day: its number, and the books read standing under it
+    const cell = date => {
+      const day = dayNumber(date.getTime());
+      const list = booksOf(day);
+      const done = days.has(day);
+      const press = day === today || (done && day < today);
+      return {
+        done,
+        node: h(press ? 'button' : 'span', {
+          class: `day${done ? ' done' : ''}${day === today ? ' today' : ''}${day > today ? ' later' : ''}`,
+          type: press ? 'button' : null,
+          'aria-label': `${date.getDate()} ${monthName}${done ? `, read${list.length ? `: ${list.map(x => x.book.title).join(', ')}` : ''}` : ''}`,
+          onclick: press ? () => open(day) : null
+        },
+          h('span', { class: 'day-number' }, date.getDate()),
+          h('span', { class: 'day-covers' }, list.length ? dayStack(list.map(x => x.book)) : done && flame()))
+      };
+    };
+    const empty = () => ({ done: false, node: h('span', {}) });
+    const cells = [...Array.from({ length: (first.getDay() + 6) % 7 }, empty), ...dates.map(cell)];
+    while (cells.length % 7) cells.push(empty());
+    // each week stands on its own ledge, marked under the days you read
+    const weeks = [];
+    for (let i = 0; i < cells.length; i += 7) {
+      const week = cells.slice(i, i + 7);
+      weeks.push(h('div', { class: 'week' }, week.map(c => c.node)),
+        h('div', { class: 'ledge', 'aria-hidden': 'true' }, week.map(c => h('i', { class: c.done ? 'on' : '' }))));
+    }
+
     const reading = readingNow();
     const logSheet = () => {
       const chosen = reading.find(book => book.id === page.pick) || reading[0];
@@ -2175,31 +2216,15 @@
             !goals.pages && !goals.books && h('p', { class: 'soft small' }, 'Pages a day and books a year you are aiming for.')),
           h('button', { type: 'button', class: 'goal-edit', onclick: () => open('goals') }, goals.pages || goals.books ? 'Edit' : 'Set goals')),
         h('button', { type: 'button', class: 'cta', onclick: () => open('log') }, 'Log today’s reading'),
-        h('section', { class: 'card calendar' },
+        h('section', { class: 'calendar' },
           h('div', { class: 'cal-head' },
             h('h2', {}, year === now.getFullYear() ? monthName : `${monthName} ${year}`),
             h('button', { type: 'button', 'aria-label': 'Month before', onclick: () => turnMonth(-1) }, '‹'),
             h('button', { type: 'button', 'aria-label': 'Month after', disabled: month >= now.getFullYear() * 12 + now.getMonth(), onclick: () => turnMonth(1) }, '›')),
           h('div', { class: 'cal' },
-            ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(letter => h('span', { class: 'cal-day-name' }, letter)),
-            Array.from({ length: (first.getDay() + 6) % 7 }, () => h('span', {})),
-            dates.map(date => {
-              const day = dayNumber(date.getTime());
-              const list = booksOf(day);
-              const done = days.has(day);
-              const press = day === today || (done && day < today);
-              return h(press ? 'button' : 'span', {
-                class: `day${done ? ' done' : ''}${day === today ? ' today' : ''}${day > today ? ' later' : ''}`,
-                type: press ? 'button' : null,
-                'aria-label': `${date.getDate()} ${monthName}${done ? `, read${list.length ? `: ${list.map(x => x.book.title).join(', ')}` : ''}` : ''}`,
-                onclick: press ? () => open(day) : null
-              },
-                h('span', {}, date.getDate()),
-                h('span', { class: `day-covers of-${Math.min(list.length, 4)}` },
-                  list.length ? list.slice(0, list.length > 4 ? 3 : 4).map(x => miniCover(x.book)) : done && flame(),
-                  list.length > 4 && h('span', { class: 'mini-cover more' }, `+${list.length - 3}`)));
-            }))),
-        tally.size > 0 && h('section', { class: 'card month-books' },
+            h('div', { class: 'cal-names' }, ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(letter => h('span', { class: 'cal-day-name' }, letter))),
+            weeks)),
+        tally.size > 0 && h('section', { class: 'month-books' },
           h('h2', {}, `Your books in ${monthName}`),
           [...tally].sort((a, b) => b[1].days - a[1].days).map(([book, sum]) => h('div', { class: 'month-row' },
             h('button', { type: 'button', class: 'log-book', onclick: () => openBook(book) },
