@@ -1839,10 +1839,6 @@
     return h('span', { class: 'whole-cover blank', style: `background:${colourOf(book)}` }, h('b', {}, book.title), h('span', {}, book.author));
   }
 
-  const bookCard = book => h('button', { class: 'book-card', 'aria-label': `${book.title}, ${book.author}`, onclick: () => openBook(book) },
-    bookFace(book),
-    h('b', { class: 'book-title' }, book.title),
-    h('span', { class: 'book-author' }, book.author));
 
   /* ---------- reading days: your streak, and when you will finish ---------- */
 
@@ -2098,7 +2094,26 @@
   const star = () => svg('<path fill="currentColor" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" d="M12 2.2l2.9 6.1l6.6.8l-4.9 4.6l1.3 6.6L12 17l-5.9 3.3l1.3-6.6l-4.9-4.6l6.6-.8z"/>', '0 0 24 24', 'star');
   const finishedOn = day => state.books.filter(b => b.status === 'read' && b.finished && dayNumber(b.finished) === day);
 
-  function trackerPage(page) {
+  // "What page are you on?": opens from the bar or from the calendar.
+  function logWindow(page) {
+    const close = () => { page.sheet = null; render(); };
+    const reading = readingNow();
+    const chosen = reading.find(book => book.id === page.pick) || reading[0];
+    if (!chosen) return popUp('Today’s reading', close, h('p', { class: 'soft' }, 'Start a book on your island, then note your pages here.'));
+    return popUp('What page are you on?', close,
+      h('div', { class: 'log-one' },
+        // more than one book: tap the cover you mean
+        reading.length > 1
+          ? h('div', { class: 'pick-books', role: 'group', 'aria-label': 'Which book' }, reading.map(book => h('button', {
+            type: 'button', 'aria-label': book.title, 'aria-pressed': String(book === chosen), onclick: () => { page.pick = book.id; render(); }
+          }, miniCover(book))))
+          : miniCover(chosen),
+        h('b', {}, chosen.title),
+        h('p', { class: 'soft small' }, chosen.pages ? `You were on page ${chosen.page} of ${chosen.pages}` : `You were on page ${chosen.page}`)),
+      pageTurn(chosen, () => { page.sheet = null; }));
+  }
+
+  function statsView(page) {
     const byDay = booksByDay();
     const days = readingDays();
     const streak = streakOf(days);
@@ -2220,23 +2235,6 @@
         h('p', {}, h('span', {}, `${now.getFullYear()} goal`), h('b', {}, `${yearBooks} of ${plural(state.goals.books, 'book')}`)),
         bar(yearBooks / state.goals.books)));
 
-    const reading = readingNow();
-    const logSheet = () => {
-      const chosen = reading.find(book => book.id === page.pick) || reading[0];
-      if (!chosen) return popUp('Today’s reading', close, h('p', { class: 'soft' }, 'Start a book on your island, then note your pages here.'));
-      const several = reading.length > 1;
-      return popUp('What page are you on?', close,
-        h('div', { class: 'log-one' },
-          // more than one book: tap the cover you mean
-          several
-            ? h('div', { class: 'pick-books', role: 'group', 'aria-label': 'Which book' }, reading.map(book => h('button', {
-              type: 'button', 'aria-label': book.title, 'aria-pressed': String(book === chosen), onclick: () => { page.pick = book.id; render(); }
-            }, miniCover(book))))
-            : miniCover(chosen),
-          h('b', {}, chosen.title),
-          h('p', { class: 'soft small' }, chosen.pages ? `You were on page ${chosen.page} of ${chosen.pages}` : `You were on page ${chosen.page}`)),
-        pageTurn(chosen, () => { page.sheet = null; }));
-    };
     // a book from the chart: open it, or take it off
     const bookSheet = book => {
       const sum = tally.get(book);
@@ -2250,7 +2248,6 @@
     return [
       pageHead('Reading calendar'),
       h('div', { class: 'pad tracker' }, todayCard, calendar, monthStats),
-      page.sheet === 'log' && logSheet(),
       page.sheet === 'goals' && popUp('Reading goals', close, goalsForm(close)),
       page.sheet && page.sheet.book && findBook(page.sheet.book) && bookSheet(findBook(page.sheet.book))
     ];
@@ -2295,7 +2292,13 @@
     };
   }
 
+  // Words as typed, without accents or punctuation, so "admiravel" finds "Admirável".
+  const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const matches = (book, typed) => plain(`${book.title} ${book.author}`).includes(plain(typed));
+
   function emptyWords(page, shelf) {
+    const typed = (page.query || '').trim();
+    if (typed) return `Nothing matches “${typed}” here.`;
     if (page.stars) return 'No finished books match.';
     if (page.genre && page.author) return 'Nothing here matches.';
     if (page.author) return `Nothing by ${page.author} here yet.`;
@@ -2307,7 +2310,7 @@
   // `redraw` rebuilds the shelves under the top of the island, which stays as it is.
   function shelfSection(page, shelf, redraw) {
     // stars are only given to finished books, so that filter is only used on their shelf
-    const books = booksOn(shelf.id, page.genre).filter(b => (!page.author || b.author === page.author) && (!page.stars || String(b.rating) === page.stars));
+    const books = booksOn(shelf.id, page.genre).filter(b => (!page.author || b.author === page.author) && (!page.stars || String(b.rating) === page.stars) && matches(b, page.query || ''));
     const alone = page.only === shelf.id;
     const byStars = state.corner.by === 'stars';
     const show = only => { page.only = only; page.out = ''; page.y = 0; redraw(); window.scrollTo(0, 0); };
@@ -2393,31 +2396,91 @@
     if (y) requestAnimationFrame(() => window.scrollTo(0, y));
   }
 
-  // What Book Island shows instead of a shelf: what you searched for, or a first step.
-  function libraryBody(page) {
-    const typed = (page.query || '').trim();
-    if (!typed) {
-      return h('div', { class: 'empty-shelf' },
-        bookFace({ title: 'Your first book', author: '', cover: '' }),
-        h('p', { class: 'soft' }, 'Your shelves are empty. Add the books you have read and the ones you want to.'),
-        h('button', { class: 'cta', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
-        h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list'));
-    }
-    const found = state.books.filter(b => `${b.title} ${b.author}`.toLowerCase().includes(typed.toLowerCase()));
+  // With no books yet, the island asks for your first.
+  const firstBooks = () => h('div', { class: 'empty-shelf' },
+    bookFace({ title: 'Your first book', author: '', cover: '' }),
+    h('p', { class: 'soft' }, 'Your shelves are empty. Add the books you have read and the ones you want to.'),
+    h('button', { class: 'cta', onclick: () => push({ name: 'book', id: '' }) }, '+ Add a book'),
+    h('button', { class: 'ghost', onclick: () => push({ name: 'addbooks' }) }, 'Paste a list'));
+
+  /* ---------- every line you kept ---------- */
+
+  function passagesView(page) {
+    const all = state.passages.filter(p => findBook(p.bookId)).sort((a, b) => b.date - a.date);
+    const count = colour => all.filter(p => p.colour === colour).length;
+    const colours = [...new Set([...FLAGS, ...all.map(p => p.colour).filter(Boolean)])];
+    if (page.colour && !count(page.colour)) page.colour = '';
+    const list = all.filter(p => !page.colour || p.colour === page.colour);
     return [
-      h('div', { class: 'lib-head' }, h('h2', {}, found.length ? `Found ${found.length}` : 'Not on your shelves yet')),
-      found.length > 0 && h('div', { class: 'book-grid' }, found.map(bookCard)),
-      h('button', { class: 'ghost wide', onclick: () => push({ name: 'book', id: '', title: typed }) }, `+ Add “${typed}”`)
+      pageHead('Your passages'),
+      h('div', { class: 'pad passages-view' },
+        all.length > 0 && h('div', { class: 'flags', role: 'group', 'aria-label': 'Show one colour' }, colours.map(c => {
+          const sense = DEFAULT_KEY.find(k => k[0] === c);
+          return h('button', {
+            type: 'button', class: `flag${count(c) ? '' : ' none'}`, 'data-c': c, disabled: !count(c), 'aria-pressed': String(page.colour === c),
+            'aria-label': `${sense ? sense[1] : c}: ${plural(count(c), 'passage')}`, style: `--postit:${POSTITS[c]}`,
+            onclick: () => { page.colour = page.colour === c ? '' : c; render(); }
+          }, h('i', {}, count(c) > 0 && h('em', {}, count(c))), h('span', {}, sense ? sense[1] : ''));
+        })),
+        list.map(p => {
+          const book = findBook(p.bookId);
+          return h('button', {
+            type: 'button', class: 'kept', style: `--postit:${POSTITS[p.colour] || '#cbb894'}`,
+            onclick: () => push({ name: 'book', id: book.id, flag: p.colour })
+          },
+            h('span', { class: 'kept-text' }, p.text),
+            h('small', {}, p.page > 0 ? `${book.title} · page ${p.page}` : book.title));
+        }),
+        !all.length && h('p', { class: 'soft center-text' }, 'Lines you save in your books will be here.'))
     ];
   }
 
-  function nookPage(goal, page) {
+  /* ---------- the bar at the bottom of the island ---------- */
+
+  const BAR = {
+    shelves: '<path d="M3.5 4h4.3v16H3.5zM9.6 4h4.3v16H9.6zM15.5 5.3l3.9-.9l3.2 14.7l-3.9.9z" fill="currentColor"/>',
+    passages: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.200L5 21V4a1 1 0 0 1 1-1z" fill="currentColor"/>',
+    log: '<path d="M4 20l1.300-5.200L15.600 4.500a2.200 2.200 0 0 1 3.100 0l.8.8a2.200 2.200 0 0 1 0 3.100L9.200 18.700z" fill="currentColor"/>',
+    add: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+  };
+
+  function islandBar(page, view) {
     const streak = streakOf(readingDays());
+    const go = next => {
+      Object.assign(page, { view: next, y: 0, out: '', only: '', sheet: null, day: undefined });
+      lastRoute = ''; // start the new view at its top
+      render();
+    };
+    const tab = (id, label, ...inside) => h('button', {
+      type: 'button', class: `bar-${id}${id === 'stats' && streak.today ? ' lit' : ''}`,
+      'aria-current': view === id ? 'page' : null,
+      'aria-label': id === 'stats' ? `Stats. Reading streak: ${plural(streak.current, 'day')}` : null,
+      onclick: () => go(id)
+    }, inside, h('span', {}, label));
+    return h('nav', { class: 'island-bar', 'aria-label': 'Book Island' },
+      tab('shelves', 'Shelves', svg(BAR.shelves)),
+      tab('passages', 'Passages', svg(BAR.passages)),
+      h('button', { type: 'button', class: 'bar-add', 'aria-label': 'Add a book', onclick: () => push({ name: 'book', id: '' }) }, h('i', {}, svg(BAR.add)), h('span', {}, 'Add')),
+      h('button', { type: 'button', class: 'bar-log', onclick: () => { page.sheet = 'log'; render(); } }, svg(BAR.log), h('span', {}, 'Log')),
+      tab('stats', 'Stats', flame(), streak.current > 0 && h('em', {}, streak.current)));
+  }
+
+  function nookPage(goal, page) {
+    const view = page.view || 'shelves';
+    const inside = view === 'stats' ? statsView(page) : view === 'passages' ? passagesView(page) : shelvesView(goal, page);
+    return [inside, page.sheet === 'log' && logWindow(page), islandBar(page, view)];
+  }
+
+  function shelvesView(goal, page) {
     const body = h('div', { class: 'lib-body' });
     const draw = () => {
-      const listed = (page.query || '').trim() || !state.books.length;
-      const shown = listed ? libraryBody(page) : SHELVES.filter(s => (!page.only || s.id === page.only) && (!page.stars || s.id === 'read')).map(s => shelfSection(page, s, redraw));
-      body.replaceChildren(...[shown].flat(Infinity).filter(Boolean));
+      const typed = (page.query || '').trim();
+      const shown = !state.books.length ? [firstBooks()] : [
+        SHELVES.filter(s => (!page.only || s.id === page.only) && (!page.stars || s.id === 'read')).map(s => shelfSection(page, s, redraw)),
+        // a book you do not have at all can be added from here
+        typed && !state.books.some(b => matches(b, typed)) && h('button', { type: 'button', class: 'ghost wide', onclick: () => push({ name: 'book', id: '', title: typed }) }, `+ Add “${typed}”`)
+      ];
+      body.replaceChildren(...shown.flat(Infinity).filter(Boolean));
     };
     // only what is under the top changes, so the keyboard stays open and the buttons stay put
     const redraw = () => { draw(); afterRender.splice(0).forEach(run => run()); };
@@ -2440,12 +2503,7 @@
           redraw();
           window.scrollTo(0, 0);
         }),
-        h('h1', {}, 'Book Island'),
-        h('div', { class: 'head-actions' },
-          h('button', { type: 'button', class: `streak-chip${streak.today ? ' lit' : ''}`, 'aria-label': `Reading streak: ${plural(streak.current, 'day')}. Open your reading calendar`, onclick: () => push({ name: 'tracker' }) },
-            flame(), h('b', {}, streak.current)),
-          h('button', { class: 'round add-book', 'aria-label': 'Add a book', onclick: () => push({ name: 'book', id: '' }) },
-            svg('<path d="M5 4h9a2 2 0 0 1 2 2v3M5 4a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6M5 4v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.5 13v8M13.5 17h8" stroke="#d8632a" stroke-width="2.6" stroke-linecap="round"/>')))),
+        h('h1', {}, 'Book Island')),
       h('form', { class: 'lib-search', role: 'search', onsubmit: e => { e.preventDefault(); search.blur(); } },
         search,
         h('button', { type: 'button', class: 'search-go', 'aria-label': 'Search', onclick: () => search.focus() },
@@ -3155,7 +3213,7 @@
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
     goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
-    read: readPage, tracker: trackerPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
+    read: readPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
 
   function render() {

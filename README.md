@@ -22,7 +22,7 @@ the originals in Photos.
 - `app.js`: the screens. `store.js`: saving. `film.js`: your memory films.
 - `map.js`: the sea map. `covers.js`: book covers from Open Library.
 - `icons.js` and `icons/`: a picture for any goal, from open emoji sets (see `icons/NOTICE.txt`).
-- `bookshelf.js`: your shelves (Currently reading, Next up, Finished) with filters for genre, author and the stars you gave, a reading streak, today's pages against your goal, a calendar painted by pages read with each day's covers, a chart of the month's books, daily and yearly goals, and a finish date for what you are reading; covers face you, and pressing a book takes it off the shelf. `art/`: the drawings.
+- `bookshelf.js`: your shelves (Currently reading, Next up, Finished) with search and filters for genre, author and the stars you gave, a bottom bar (shelves, saved passages, add, log, stats), a reading streak, today's pages against your goal, a calendar painted by pages read with each day's covers, a chart of the month's books, daily and yearly goals, and a finish date for what you are reading; covers face you, and pressing a book takes it off the shelf. `art/`: the drawings.
 
 Changes pushed to the `main` branch go live within a few minutes.
 Keep the same address, or the app would start empty.
