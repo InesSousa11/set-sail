@@ -350,6 +350,61 @@
       proud(goal) && h('span', { class: 'me-proud' }, proud(goal)));
   }
 
+  /* A goal that has something to tell gets a widget across the whole row. For now, that is Book Island:
+     your streak, the book you last had in your hands, and what is left to read today. */
+
+  // The one with the newest note of reading, or else the one most newly started.
+  function lastPicked() {
+    const touched = book => Math.max(book.added, book.started || 0,
+      state.reading && state.reading.bookId === book.id ? state.reading.start : 0,
+      ...state.log.filter(e => e.bookId === book.id && e.pages >= 0).map(e => e.date),
+      ...state.sessions.filter(s => s.bookId === book.id).map(s => s.date));
+    return readingNow().sort((a, b) => touched(b) - touched(a))[0];
+  }
+
+  const FINISH = '<path d="M4.500 3v18" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" fill="none"/><path d="M6 4h15v11H6z" fill="none" stroke="currentColor" stroke-width="1.400"/><path d="M6 4h5v3.700H6zM16 4h5v3.700h-5zM11 7.700h5v3.600h-5zM6 11.300h5V15H6zM16 11.300h5V15h-5z" fill="currentColor"/>';
+
+  // The book to carry on with: its cover, how far you are, and when you would finish.
+  function keepReading(book) {
+    const f = forecast(book);
+    const end = f && f.away >= 0 && f.away <= 365 ? finishDay(f.away) : '';
+    const where = book.pages ? `page ${book.page} of ${book.pages}` : book.page ? `page ${book.page}` : '';
+    return h('button', {
+      type: 'button', class: 'widget-book', onclick: () => openBook(book),
+      'aria-label': [`Keep reading ${book.title}`, where, end && `you would finish ${end}`].filter(Boolean).join(', ')
+    },
+      bookFace(book),
+      h('span', { class: 'widget-info' },
+        h('b', {}, book.title),
+        book.pages > 0 && h('span', { class: 'progress' }, h('span', { style: `width:${Math.round(Math.min(1, book.page / book.pages) * 100)}%` })),
+        (where || end) && h('span', { class: 'widget-facts' },
+          h('span', {}, where),
+          end && h('span', { class: 'widget-end' }, svg(FINISH), end))));
+  }
+
+  function readingWidget(goal) {
+    const streak = streakOf(readingDays());
+    const book = lastPicked();
+    const island = extra => push({ name: 'goal', id: goal.id, ...extra });
+    // nothing in your hands: a way to the next one
+    const next = (words, go) => h('button', { type: 'button', class: 'widget-book none', onclick: go },
+      h('span', { class: 'widget-gap', 'aria-hidden': 'true' }, '+'), h('span', { class: 'widget-info' }, h('b', {}, words)));
+    return h('section', { class: 'widget', 'aria-label': goal.name },
+      h('button', { type: 'button', class: 'me-card', onclick: () => island() },
+        badge(goal, 'me-icon'),
+        h('b', { class: 'me-name' }, goal.name),
+        streak.current > 0 && h('span', { class: `widget-streak${streak.today ? ' lit' : ''}`, role: 'img', 'aria-label': `Reading streak: ${plural(streak.current, 'day')}` }, flame(), streak.current),
+        h('i', { class: 'go', 'aria-hidden': 'true' }, '›')),
+      book ? keepReading(book)
+        : state.books.length ? next('Pick your next book', () => island())
+          : next('Add your first book', () => push({ name: 'book', id: '' })),
+      state.books.length > 0 && todayStrip('Open your stats', () =>
+        // with no goal yet, ask for one
+        island({ view: 'stats', period: 'month', sheet: state.goals.pages ? null : 'goals' })));
+  }
+
+  const WIDGETS = { reading: readingWidget };
+
   function todayTab() {
     const active = state.active && findQuest(state.active.questId);
     const practising = state.practice && findGoal(state.practice.goalId);
@@ -375,7 +430,8 @@
       active && h('button', { class: 'banner continue', onclick: () => push({ name: 'quest', id: active.id }) },
         h('span', {}, `Continue: ${fill(active.title)}`), h('b', {}, '›')),
       h('div', { class: 'me-grid' },
-        mine.map(goal => meCard(goal, () => push({ name: 'goal', id: goal.id }))),
+        mine.filter(goal => WIDGETS[goal.id]).map(goal => WIDGETS[goal.id](goal)),
+        mine.filter(goal => !WIDGETS[goal.id]).map(goal => meCard(goal, () => push({ name: 'goal', id: goal.id }))),
         h('button', { class: 'me-card add', onclick: () => push({ name: 'newgoal' }) }, h('i', { 'aria-hidden': 'true' }, '+'), h('b', { class: 'me-name' }, 'New goal'))),
       mine.length > 0 && [
         h('h2', { class: 'small-title' }, 'Not sure? How do you feel?'),
@@ -2115,9 +2171,9 @@
 
   /* ---------- today, in one line ---------- */
 
-  // Someone holding a book open in both hands, all white on the dark line. The gaps that keep the
-  // hands and the spine apart are drawn in the line's own colour.
-  const READER = '<circle cx="14" cy="6.200" r="5.200"/><path d="M3 13.500c4.300-.6 8.200.6 11 3.300c2.800-2.700 6.700-3.900 11-3.300v10.300c-4.300-.5-8 .7-11 3.200c-3-2.500-6.700-3.700-11-3.200z"/><g stroke="#1f2233" stroke-width="1.700"><path d="M14 17.600v8.600" stroke-width="1.800" stroke-linecap="round"/><circle cx="3.600" cy="20" r="3.300"/><circle cx="24.400" cy="20" r="3.300"/></g>';
+  // Someone holding a book open in both hands, all white on the orange line. The gaps that keep the
+  // hands and the spine apart are drawn in the line's own colour (see the style sheet).
+  const READER = '<circle cx="14" cy="6.200" r="5.200"/><path d="M3 13.500c4.300-.6 8.200.6 11 3.300c2.800-2.700 6.700-3.900 11-3.300v10.300c-4.300-.5-8 .7-11 3.200c-3-2.500-6.700-3.700-11-3.200z"/><g stroke-width="1.700"><path d="M14 17.600v8.600" stroke-width="1.800" stroke-linecap="round"/><circle cx="3.600" cy="20" r="3.300"/><circle cx="24.400" cy="20" r="3.300"/></g>';
 
   // Today's goal in one small line: you reading, how far you are, and what is left.
   function todayStrip(label, press) {
@@ -3044,6 +3100,7 @@
         if (!d.title.trim()) { title.focus(); return; }
         d.title = d.title.trim();
         if (d.pages && d.page > d.pages) d.page = d.pages;
+        if (d.status === 'reading' && (!book || book.status !== 'reading')) d.started = Date.now();
         if (book) {
           // a renamed book is looked up again, and takes its colour key with it
           if (book.title !== d.title || book.author !== d.author) { if (!d.cover) d.tried = false; if (!d.genre) d.genreTried = false; }
@@ -3156,7 +3213,7 @@
           h('button', { class: 'cta', onclick: () => readBook(book) }, 'Read'),
           h('button', { class: 'link center', onclick: finish }, 'I finished it')
         ],
-        book.status === 'want' && h('button', { class: 'cta', onclick: () => { book.status = 'reading'; save(); render(); } }, 'Start reading'),
+        book.status === 'want' && h('button', { class: 'cta', onclick: () => { book.status = 'reading'; book.started = Date.now(); save(); render(); } }, 'Start reading'),
         book.status === 'read' && ratingPicker(book),
         flagSection(book, page),
         h('button', { type: 'button', class: 'link center remove-book', onclick: () => { if (askToRemove(book)) { removeBook(book); pop(); } } }, 'Remove from library'))
@@ -3503,6 +3560,16 @@
   tabs.addEventListener('click', e => {
     const button = e.target.closest('button[data-tab]');
     if (button) goTab(button.dataset.tab);
+  });
+
+  // The app can stay open overnight on the phone: come back on a new day and today starts afresh.
+  let shownOn = dayNumber(Date.now());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || dayNumber(Date.now()) === shownOn) return;
+    shownOn = dayNumber(Date.now());
+    const page = nav.stack.at(-1);
+    // only where nothing half-written could be lost
+    if (state.profile && (!page || (page.name === 'goal' && !page.sheet && !page.typing))) render();
   });
 
   // Keeps a log carried over from the first version. An empty journal is never written.

@@ -22,6 +22,8 @@ the originals in Photos.
 - `app.js`: the screens. `store.js`: saving. `film.js`: your memory films.
 - `map.js`: the sea map. `covers.js`: book covers from Open Library.
 - `icons.js` and `icons/`: a picture for any goal, from open emoji sets (see `icons/NOTICE.txt`).
+- The home screen shows your goals. Book Island is a widget there: your reading streak, the book you last
+  picked up (press it to carry on) with your page and finish date, and the pages left to read today.
 - `bookshelf.js`: your shelves (Currently reading, Next up, Finished) with search and filters for genre, author and the stars you gave, a bottom bar (shelves, saved passages, add, log, stats), a reading streak, today's pages against your goal, a calendar painted by pages read with each day's covers, the whole year as one field of squares, what your reading says about you, daily and yearly goals, and a finish date for what you are reading; covers face you, and pressing a book takes it off the shelf. `art/`: the drawings.
 
 Changes pushed to the `main` branch go live within a few minutes.
