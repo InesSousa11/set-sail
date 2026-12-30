@@ -2115,7 +2115,10 @@
 
   /* ---------- today, in one line ---------- */
 
-  // Today's goal in one small line: a target, how far you are, and what is left.
+  // Someone holding a book open, drawn solid like the icons in the bar.
+  const READER = '<circle cx="14" cy="6" r="5.200"/><path d="M1.500 27.500v-7c0-4.800 5.600-8.200 12.500-8.200s12.500 3.400 12.500 8.200v7z"/><path d="M6 16.500c2.800-.8 5.600-.3 8 1.500c2.400-1.800 5.200-2.300 8-1.500v8c-2.800-.7-5.600-.2-8 1.500c-2.400-1.700-5.200-2.200-8-1.500z" fill="#fff"/><path d="M14 18.600v6.600" stroke="currentColor" stroke-width="1.400" stroke-linecap="round"/>';
+
+  // Today's goal in one small line: you reading, how far you are, and what is left.
   function todayStrip(label, press) {
     const goal = state.goals.pages;
     const read = pagesByDay().get(dayNumber(Date.now())) || 0;
@@ -2124,9 +2127,9 @@
     const words = !goal ? 'Set a goal' : done ? 'Done!' : `${left} to go`;
     const spoken = !goal ? 'Set a goal for today' : done ? 'Today’s goal reached' : `${plural(left, 'page')} to go to today’s goal`;
     return h('button', { type: 'button', class: `today-strip${done ? ' reached' : ''}`, 'aria-label': `${spoken}. ${label}`, onclick: press },
-      h('span', { class: 'strip-emoji', 'aria-hidden': 'true' }, done ? '🎉' : '🎯'),
+      svg(READER, '0 0 28 28', 'reader'),
       goal > 0 && h('span', { class: 'strip-bar' }, h('i', { style: `width:${Math.min(100, read / goal * 100)}%` })),
-      h('b', {}, words));
+      h('b', {}, done && star(), words));
   }
 
   /* ---------- your stats: the month, the year, and you ---------- */
