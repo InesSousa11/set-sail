@@ -2267,52 +2267,72 @@
     return [[calendar, where], sheet];
   }
 
-  // Twelve little months, a square a day.
+  // The whole year as one field of squares, a column a week, the way GitHub draws it. A phone is
+  // too narrow for every week side by side, so July carries on underneath.
   function yearView(page) {
     const byDay = booksByDay();
     const days = readingDays();
     const now = new Date();
     const today = dayNumber(now.getTime());
     const year = page.year ?? now.getFullYear();
-    const turn = by => { page.year = year + by; render(); };
-    let pages = 0;
-    let read = 0;
+    const turn = by => { page.year = year + by; page.yearDay = undefined; render(); };
+    const lead = (new Date(year, 0, 1).getDay() + 6) % 7; // days of the first week that belong to the year before
+    const length = Math.round((new Date(year + 1, 0, 1) - new Date(year, 0, 1)) / 86400000);
     let run = 0;
     let best = 0;
-    const months = Array.from({ length: 12 }, (_, m) => {
-      const first = new Date(year, m, 1);
-      let monthPages = 0;
-      let monthRead = 0;
-      const squares = Array.from({ length: new Date(year, m + 1, 0).getDate() }, (_, i) => {
-        const day = dayNumber(new Date(year, m, i + 1).getTime());
-        const done = days.has(day);
-        const amount = [...(byDay.get(day) || new Map()).values()].reduce((sum, e) => sum + e.pages, 0);
-        run = done ? run + 1 : 0;
-        best = Math.max(best, run);
-        if (done) monthRead++;
-        monthPages += amount;
-        return h('i', { class: day > today ? 'later' : `s${done ? shadeOf(amount) : 0}${finishedOn(day).length ? ' fin' : ''}${day === today ? ' now' : ''}` });
-      });
-      pages += monthPages;
-      read += monthRead;
-      return h('button', {
-        type: 'button', class: 'mini-month', disabled: first > now,
-        'aria-label': `${first.toLocaleDateString('en-GB', { month: 'long' })}: ${plural(monthRead, 'day')} read, ${plural(monthPages, 'page')}`,
-        onclick: () => { Object.assign(page, { period: 'month', month: year * 12 + m, day: undefined }); render(); window.scrollTo(0, 0); }
-      },
-        h('b', {}, first.toLocaleDateString('en-GB', { month: 'short' })),
-        h('span', { class: 'mini-days' }, Array.from({ length: (first.getDay() + 6) % 7 }, () => h('span', {})), squares));
+    const cells = Array.from({ length }, (_, i) => {
+      const date = new Date(year, 0, i + 1);
+      const day = dayNumber(date.getTime());
+      const done = days.has(day);
+      run = done ? run + 1 : 0;
+      best = Math.max(best, run);
+      const amount = [...(byDay.get(day) || new Map()).values()].reduce((sum, e) => sum + e.pages, 0);
+      return { date, day, done, amount, ends: finishedOn(day), week: Math.floor((lead + i) / 7), weekday: (date.getDay() + 6) % 7 };
     });
+    const split = cells.find(c => c.date.getMonth() === 6).week;
+    const weeks = cells[cells.length - 1].week + 1;
+    const columns = Math.max(split, weeks - split);
+    const openMonth = m => { Object.assign(page, { period: 'month', month: year * 12 + m, day: undefined }); render(); window.scrollTo(0, 0); };
+
+    const square = (c, from) => {
+      const name = `${c.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}${c.amount ? `, ${plural(c.amount, 'page')}` : ', read'}`;
+      return h(c.done ? 'button' : 'i', {
+        class: `heat-cell ${c.day > today ? 'later' : `s${c.done ? shadeOf(c.amount) : 0}`}${c.ends.length ? ' fin' : ''}${c.day === today ? ' now' : ''}${c.day === page.yearDay ? ' picked' : ''}`,
+        style: `grid-column:${c.week - from + 2};grid-row:${c.weekday + 2}`,
+        type: c.done ? 'button' : null,
+        'aria-label': c.done ? name : null,
+        'data-date': `${c.date.getMonth() + 1}-${c.date.getDate()}`,
+        onclick: c.done ? () => { page.yearDay = page.yearDay === c.day ? undefined : c.day; render(); } : null
+      });
+    };
+    // one band of weeks: month names above, a few weekdays at the side
+    const band = (from, to) => {
+      const mine = cells.filter(c => c.week >= from && c.week < to);
+      return h('div', { class: 'heat', style: `--weeks:${columns}` },
+        mine.filter(c => c.date.getDate() === 1).map(c => h('button', {
+          type: 'button', class: 'heat-month', style: `grid-column:${c.week - from + 2} / span 3`, disabled: c.date > now, onclick: () => openMonth(c.date.getMonth())
+        }, c.date.toLocaleDateString('en-GB', { month: 'short' }))),
+        ['M', 'W', 'F'].map((letter, i) => h('span', { class: 'heat-day', style: `grid-row:${i * 2 + 2}` }, letter)),
+        mine.map(c => square(c, from)));
+    };
+
+    const pages = cells.reduce((sum, c) => sum + c.amount, 0);
+    const read = cells.filter(c => c.done).length;
     const finished = booksFinished(d => d.getFullYear() === year);
+    const chosen = cells.find(c => c.day === page.yearDay);
     return [[h('section', { class: 'year' },
       h('div', { class: 'cal-head' },
         h('h2', {}, year),
         h('button', { type: 'button', 'aria-label': 'Year before', onclick: () => turn(-1) }, '‹'),
         h('button', { type: 'button', 'aria-label': 'Year after', disabled: year >= now.getFullYear(), onclick: () => turn(1) }, '›')),
-      h('div', { class: 'year-grid' }, months),
+      h('div', { class: 'heat-year' }, band(0, split), band(split, weeks)),
       h('div', { class: 'cal-key' },
         h('span', { class: 'key-fin' }, h('i', { class: 'fin' }), 'Finished a book'),
         'Fewer', [0, 1, 2, 3, 4].map(n => h('i', { class: `s${n}` })), 'More'),
+      chosen && h('div', { class: 'day-info', 'aria-live': 'polite' },
+        h('b', {}, chosen.date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
+        h('span', {}, chosen.amount ? plural(chosen.amount, 'page') : 'Read'),
+        chosen.ends.length > 0 && h('p', {}, star(), `You finished ${chosen.ends.map(b => b.title).join(' and ')}!`)),
       h('div', { class: 'figures four' },
         figure(pages, pages === 1 ? 'page' : 'pages', 'stat-pages'),
         figure(read, read === 1 ? 'day read' : 'days read', 'stat-days'),
