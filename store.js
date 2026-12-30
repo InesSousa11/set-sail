@@ -57,6 +57,7 @@ const Store = (() => {
         icon: isObj(c.icon) && text(c.icon.b, 1) && c.icon.b.length < 60000 && Number(c.icon.s) > 0
           ? { c: text(c.icon.c, 16), b: c.icon.b, s: Number(c.icon.s) } : null,
         spot: Number.isInteger(c.spot) ? c.spot : -1,
+        ...(c.own ? { own: true } : {}), // you chose its picture yourself
         sea: ['mind', 'creativity', 'hands', 'movement', 'line'].includes(c.sea) ? c.sea : 'line',
         steps: (Array.isArray(c.steps) ? c.steps : []).map(s => text(s, 80)).filter(Boolean).slice(0, 30)
       }));

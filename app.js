@@ -101,7 +101,7 @@
   const kitOf = id => KIT[id] || GENERIC;
   const templates = () => GOALS.map(g => ({ ...g, dream: state.dreams[g.id] || g.dream }));
   // A goal of your own has no lessons: what goes on its board is up to you.
-  const customGoal = c => ({ id: c.id, name: c.name, art: c.art, icon: c.icon, dream: c.dream || 'Become really good at this', custom: true, lessons: [], practice: [] });
+  const customGoal = c => ({ id: c.id, name: c.name, art: c.art, icon: c.icon, own: c.own, dream: c.dream || 'Become really good at this', custom: true, lessons: [], practice: [] });
   const allGoals = () => templates().filter(g => (state.mine || []).includes(g.id)).concat(state.custom.map(customGoal));
   // Also finds ready-made goals you are not using, so old journal entries keep their names.
   const findGoal = id => templates().concat(state.custom.map(customGoal)).find(g => g.id === id);
@@ -223,10 +223,10 @@
   const badge = (goal, className) => (KIT[goal.id] ? namedIcon(KIT[goal.id].icon, className) : goalPicture(goal, className));
 
   // Adds a goal of your own. Its picture is guessed from its name unless you chose one.
-  async function makeGoal({ name, icon, sea, spot }) {
+  async function makeGoal({ name, icon, sea, spot, own }) {
     const picture = icon || await findIcon(name);
     const id = `c_${Store.uid()}`;
-    state.custom.push({ id, name: (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 40), dream: '', art: 'summit', icon: picture ? Icons.keep(picture) : null, spot: spot ?? -1, sea: sea || 'line', steps: [] });
+    state.custom.push({ id, name: (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 40), dream: '', art: 'summit', icon: picture ? Icons.keep(picture) : null, spot: spot ?? -1, sea: sea || 'line', steps: [], ...(own ? { own: true } : {}) });
     return id;
   }
 
@@ -321,37 +321,22 @@
 
   /* ---------- home: the things that make you who you are ---------- */
 
-  // What you can already be proud of in each goal.
-  const PRIDE = {
-    piano: ['song learned', 'songs learned'], magic: ['trick learned', 'tricks learned'], sewing: ['thing made', 'things made'],
-    watercolour: ['painting made', 'paintings made'], explore: ['place seen', 'places seen'], curiosity: ['topic explored', 'topics explored']
-  };
-  function proud(goal) {
-    const badges = badgesOf(goal.id).filter(earned).length;
-    if (badges) return `${badges} ${badges === 1 ? 'badge' : 'badges'}`;
-    if (goal.id === 'reading') {
-      const read = state.books.filter(b => b.status === 'read').length;
-      if (read) return `${read} ${read === 1 ? 'book' : 'books'} read`;
-      return currentBook() ? `Reading ${currentBook().title}` : '';
-    }
-    const got = itemsOf(goal.id).filter(i => i.status === 'done').length;
-    if (got) return `${got} ${(PRIDE[goal.id] || ['thing done', 'things done'])[got === 1 ? 0 : 1]}`;
-    const now = doing(goal.id)[0];
-    if (now) return `Working on ${now.name}`;
-    const minutes = minutesOf(goalSessions(goal.id));
-    return minutes ? `${duration(minutes)} so far` : '';
+  // The icon of a goal, like an app's on a phone. A picture you chose yourself is kept.
+  function appIcon(goal, className = 'app-icon') {
+    const drawn = goal.own ? null : AppIcons.of(goal.custom ? goal.name : goal.id);
+    if (!drawn) return h('span', { class: `${className} own-picture`, 'aria-hidden': 'true' }, badge(goal, 'app-picture'));
+    const icon = svg(drawn.drawing, '0 0 60 60', className);
+    icon.style.background = drawn.colour;
+    return icon;
   }
 
-  // One of the things that make you who you are.
+  // One goal on the home screen: its icon, with its name under it.
   function meCard(goal, open) {
-    return h('button', { class: 'me-card', onclick: open },
-      badge(goal, 'me-icon'),
-      h('b', { class: 'me-name' }, goal.name),
-      proud(goal) && h('span', { class: 'me-proud' }, proud(goal)));
+    return h('button', { class: 'me-card', onclick: open }, appIcon(goal), h('b', { class: 'me-name' }, goal.name));
   }
 
-  /* A goal that has something to tell gets a widget across the whole row. For now, that is Book Island:
-     your streak, the book you last had in your hands, and what is left to read today. */
+  /* A goal that has something to tell gets a widget, half the screen wide, like a phone's. For now, that is
+     Book Island: your streak, the book you last had in your hands, and what is left to read today. */
 
   // The one with the newest note of reading, or else the one most newly started.
   function lastPicked() {
@@ -362,45 +347,33 @@
     return readingNow().sort((a, b) => touched(b) - touched(a))[0];
   }
 
-  const FINISH = '<path d="M4.500 3v18" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" fill="none"/><path d="M6 4h15v11H6z" fill="none" stroke="currentColor" stroke-width="1.400"/><path d="M6 4h5v3.700H6zM16 4h5v3.700h-5zM11 7.700h5v3.600h-5zM6 11.300h5V15H6zM16 11.300h5V15h-5z" fill="currentColor"/>';
-
-  // The book to carry on with: its cover, how far you are, and when you would finish.
-  function keepReading(book) {
-    const f = forecast(book);
-    const end = f && f.away >= 0 && f.away <= 365 ? finishDay(f.away) : '';
-    const where = book.pages ? `page ${book.page} of ${book.pages}` : book.page ? `page ${book.page}` : '';
-    return h('button', {
-      type: 'button', class: 'widget-book', onclick: () => openBook(book),
-      'aria-label': [`Keep reading ${book.title}`, where, end && `you would finish ${end}`].filter(Boolean).join(', ')
-    },
-      bookFace(book),
-      h('span', { class: 'widget-info' },
-        h('b', {}, book.title),
-        book.pages > 0 && h('span', { class: 'progress' }, h('span', { style: `width:${Math.round(Math.min(1, book.page / book.pages) * 100)}%` })),
-        (where || end) && h('span', { class: 'widget-facts' },
-          h('span', {}, where),
-          end && h('span', { class: 'widget-end' }, svg(FINISH), end))));
-  }
-
   function readingWidget(goal) {
     const streak = streakOf(readingDays());
     const book = lastPicked();
     const island = extra => push({ name: 'goal', id: goal.id, ...extra });
-    // nothing in your hands: a way to the next one
-    const next = (words, go) => h('button', { type: 'button', class: 'widget-book none', onclick: go },
-      h('span', { class: 'widget-gap', 'aria-hidden': 'true' }, '+'), h('span', { class: 'widget-info' }, h('b', {}, words)));
-    return h('section', { class: 'widget', 'aria-label': goal.name },
-      h('button', { type: 'button', class: 'me-card', onclick: () => island() },
-        badge(goal, 'me-icon'),
-        h('b', { class: 'me-name' }, goal.name),
-        streak.current > 0 && h('span', { class: `widget-streak${streak.today ? ' lit' : ''}`, role: 'img', 'aria-label': `Reading streak: ${plural(streak.current, 'day')}` }, flame(), streak.current),
-        h('i', { class: 'go', 'aria-hidden': 'true' }, '›')),
-      book ? keepReading(book)
-        : state.books.length ? next('Pick your next book', () => island())
-          : next('Add your first book', () => push({ name: 'book', id: '' })),
-      state.books.length > 0 && todayStrip('Open your stats', () =>
-        // with no goal yet, ask for one
-        island({ view: 'stats', period: 'month', sheet: state.goals.pages ? null : 'goals' })));
+    const where = !book ? '' : book.pages ? `page ${book.page} of ${book.pages}` : book.page ? `page ${book.page}` : '';
+    const nothing = state.books.length ? 'Pick a book' : 'Add a book';
+    // the cover carries on with the book; with nothing in your hands, it leads to the next one
+    const cover = book
+      ? h('button', { type: 'button', class: 'widget-book', 'aria-label': [`Keep reading ${book.title}`, where].filter(Boolean).join(', '), onclick: () => openBook(book) }, bookFace(book))
+      : h('button', { type: 'button', class: 'widget-book none', 'aria-label': nothing, onclick: () => (state.books.length ? island() : push({ name: 'book', id: '' })) },
+        h('span', { class: 'widget-gap' }, '+'));
+    return h('div', { class: 'widget-slot' },
+      h('div', { class: 'widget' },
+        // anywhere else on it opens the island
+        h('button', { type: 'button', class: 'widget-open', 'aria-label': 'Open Book Island', onclick: () => island() }),
+        h('div', { class: 'widget-top' },
+          cover,
+          h('div', { class: 'widget-side' },
+            streak.current > 0 && h('span', { class: `widget-streak${streak.today ? ' lit' : ''}`, role: 'img', 'aria-label': `Reading streak: ${plural(streak.current, 'day')}` }, flame(), streak.current),
+            book && book.page > 0 && h('span', { class: 'widget-where' },
+              book.pages > 0 && h('span', { class: 'progress' }, h('span', { style: `width:${Math.round(Math.min(1, book.page / book.pages) * 100)}%` })),
+              `page ${book.page}`),
+            !book && h('span', { class: 'widget-where' }, nothing))),
+        state.books.length > 0 && todayStrip('Open your stats', () =>
+          // with no goal yet, ask for one
+          island({ view: 'stats', period: 'month', sheet: state.goals.pages ? null : 'goals' }))),
+      h('button', { type: 'button', class: 'me-card', onclick: () => island() }, h('b', { class: 'me-name' }, goal.name)));
   }
 
   const WIDGETS = { reading: readingWidget };
@@ -432,14 +405,14 @@
       h('div', { class: 'me-grid' },
         mine.filter(goal => WIDGETS[goal.id]).map(goal => WIDGETS[goal.id](goal)),
         mine.filter(goal => !WIDGETS[goal.id]).map(goal => meCard(goal, () => push({ name: 'goal', id: goal.id }))),
-        h('button', { class: 'me-card add', onclick: () => push({ name: 'newgoal' }) }, h('i', { 'aria-hidden': 'true' }, '+'), h('b', { class: 'me-name' }, 'New goal'))),
+        h('button', { class: 'me-card add', onclick: () => push({ name: 'newgoal' }) }, h('i', { class: 'app-icon', 'aria-hidden': 'true' }, '+'), h('b', { class: 'me-name' }, 'New goal'))),
       mine.length > 0 && [
         h('h2', { class: 'small-title' }, 'Not sure? How do you feel?'),
         moodRow(nav.mood, choose),
         nav.mood && h('div', { class: 'nudges' }, suggestions(nav.mood).map(goal => {
           const idea = nudge(goal, nav.mood);
           return h('button', { class: 'nudge-row', onclick: idea.go },
-            badge(goal, 'row-icon'),
+            appIcon(goal),
             h('span', { class: 'goal-info' }, h('b', {}, goal.name), h('span', {}, idea.say)),
             h('i', { 'aria-hidden': 'true' }, '›'));
         }))
@@ -1641,7 +1614,7 @@
           if (ready) {
             id = ready.id;
             if (!state.mine.includes(id)) state.mine.push(id);
-          } else id = await makeGoal({ name: typed, icon: page.icon, sea: page.sea, spot: page.spot });
+          } else id = await makeGoal({ name: typed, icon: page.icon, sea: page.sea, spot: page.spot, own: Boolean(page.icon) });
           save();
           replace({ name: 'goal', id });
         }
@@ -1672,7 +1645,7 @@
     const grid = h('div', { class: 'icon-grid' });
     const choose = icon => {
       if (page.goalId) {
-        state.custom.find(c => c.id === page.goalId).icon = Icons.keep(icon);
+        Object.assign(state.custom.find(c => c.id === page.goalId), { icon: Icons.keep(icon), own: true });
         save();
       } else page.target.icon = icon;
       pop();
