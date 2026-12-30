@@ -2115,8 +2115,9 @@
 
   /* ---------- today, in one line ---------- */
 
-  // Someone holding a book open, drawn solid like the icons in the bar.
-  const READER = '<circle cx="14" cy="6" r="5.200"/><path d="M1.500 27.500v-7c0-4.800 5.600-8.200 12.500-8.200s12.500 3.400 12.500 8.200v7z"/><path d="M6 16.500c2.800-.8 5.600-.3 8 1.500c2.400-1.800 5.200-2.300 8-1.500v8c-2.800-.7-5.600-.2-8 1.500c-2.400-1.700-5.200-2.200-8-1.500z" fill="#fff"/><path d="M14 18.600v6.600" stroke="currentColor" stroke-width="1.400" stroke-linecap="round"/>';
+  // Someone holding a book open in both hands, all white on the dark line. The gaps that keep the
+  // hands and the spine apart are drawn in the line's own colour.
+  const READER = '<circle cx="14" cy="6.200" r="5.200"/><path d="M3 13.500c4.300-.6 8.200.6 11 3.300c2.800-2.700 6.700-3.900 11-3.300v10.300c-4.300-.5-8 .7-11 3.200c-3-2.500-6.700-3.700-11-3.200z"/><g stroke="#1f2233" stroke-width="1.300"><path d="M14 17.600v8.600" stroke-width="1.500" stroke-linecap="round"/><circle cx="3.400" cy="20" r="2.900"/><circle cx="24.600" cy="20" r="2.900"/></g>';
 
   // Today's goal in one small line: you reading, how far you are, and what is left.
   function todayStrip(label, press) {
