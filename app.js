@@ -2117,7 +2117,7 @@
 
   // Someone holding a book open in both hands, all white on the dark line. The gaps that keep the
   // hands and the spine apart are drawn in the line's own colour.
-  const READER = '<circle cx="14" cy="6.200" r="5.200"/><path d="M3 13.500c4.300-.6 8.200.6 11 3.300c2.800-2.700 6.700-3.900 11-3.300v10.300c-4.300-.5-8 .7-11 3.200c-3-2.500-6.700-3.700-11-3.200z"/><g stroke="#1f2233" stroke-width="1.300"><path d="M14 17.600v8.600" stroke-width="1.500" stroke-linecap="round"/><circle cx="3.400" cy="20" r="2.900"/><circle cx="24.600" cy="20" r="2.900"/></g>';
+  const READER = '<circle cx="14" cy="6.200" r="5.200"/><path d="M3 13.500c4.300-.6 8.200.6 11 3.300c2.800-2.700 6.700-3.900 11-3.300v10.300c-4.300-.5-8 .7-11 3.200c-3-2.500-6.700-3.700-11-3.200z"/><g stroke="#1f2233" stroke-width="1.700"><path d="M14 17.600v8.600" stroke-width="1.800" stroke-linecap="round"/><circle cx="3.600" cy="20" r="3.300"/><circle cx="24.400" cy="20" r="3.300"/></g>';
 
   // Today's goal in one small line: you reading, how far you are, and what is left.
   function todayStrip(label, press) {
@@ -2128,7 +2128,7 @@
     const words = !goal ? 'Set a goal' : done ? 'Done!' : `${left} to go`;
     const spoken = !goal ? 'Set a goal for today' : done ? 'Today’s goal reached' : `${plural(left, 'page')} to go to today’s goal`;
     return h('button', { type: 'button', class: `today-strip${done ? ' reached' : ''}`, 'aria-label': `${spoken}. ${label}`, onclick: press },
-      svg(READER, '0 0 28 28', 'reader'),
+      svg(READER, '-2 -2 32 32', 'reader'),
       goal > 0 && h('span', { class: 'strip-bar' }, h('i', { style: `width:${Math.min(100, read / goal * 100)}%` })),
       h('b', {}, done && star(), words));
   }
