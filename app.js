@@ -2115,20 +2115,18 @@
 
   /* ---------- today, in one line ---------- */
 
-  const ARROW = '<path d="M9 5l7 7l-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
-  const PEN = '<path d="M4 20l1.300-5.200L15.600 4.500a2.200 2.200 0 0 1 3.100 0l.8.8a2.200 2.200 0 0 1 0 3.100L9.200 18.700z" fill="currentColor"/>';
-
-  // What you have read today against your goal: on the island, and at the top of your stats.
-  function todayStrip(label, icon, press) {
+  // Today's goal in one small line: a target, how far you are, and what is left.
+  function todayStrip(label, press) {
     const goal = state.goals.pages;
     const read = pagesByDay().get(dayNumber(Date.now())) || 0;
     const left = Math.max(0, goal - read);
-    const words = goal ? `${read} of ${plural(goal, 'page')} today` : `${plural(read, 'page')} read today`;
-    const rest = !goal ? 'Set a daily goal' : left ? `${left} to go` : 'Goal reached!';
-    return h('button', { type: 'button', class: `today-strip${goal && !left ? ' reached' : ''}`, 'aria-label': `${words}. ${rest}. ${label}`, onclick: press },
-      h('span', { class: 'strip-words' }, h('b', {}, words), h('span', {}, rest)),
+    const done = goal > 0 && !left;
+    const words = !goal ? 'Set a goal' : done ? 'Done!' : `${left} to go`;
+    const spoken = !goal ? 'Set a goal for today' : done ? 'Today’s goal reached' : `${plural(left, 'page')} to go to today’s goal`;
+    return h('button', { type: 'button', class: `today-strip${done ? ' reached' : ''}`, 'aria-label': `${spoken}. ${label}`, onclick: press },
+      h('span', { class: 'strip-emoji', 'aria-hidden': 'true' }, done ? '🎉' : '🎯'),
       goal > 0 && h('span', { class: 'strip-bar' }, h('i', { style: `width:${Math.min(100, read / goal * 100)}%` })),
-      h('span', { class: 'strip-go' }, svg(icon)));
+      h('b', {}, words));
   }
 
   /* ---------- your stats: the month, the year, and you ---------- */
@@ -2468,7 +2466,7 @@
     return [
       h('div', { class: 'lib tracker' },
         h('header', { class: 'page-head' }, backButton(), h('h1', {}, 'Stats')),
-        todayStrip('Change your goals', PEN, () => { page.sheet = 'goals'; render(); }),
+        todayStrip('Change your goals', () => { page.sheet = 'goals'; render(); }),
         h('div', { class: 'seg', role: 'group', 'aria-label': 'What to look at' }, PERIODS.map(([id, label]) => h('button', {
           type: 'button', 'aria-pressed': String(period === id), onclick: () => { page.period = id; page.sheet = null; render(); }
         }, label))),
@@ -2752,7 +2750,11 @@
           window.scrollTo(0, 0);
         }),
         h('h1', {}, 'Book Island')),
-      state.books.length > 0 && todayStrip('Open your stats', ARROW, () => { Object.assign(page, { period: 'month', month: undefined }); switchView(page, 'stats'); }),
+      state.books.length > 0 && todayStrip('Open your stats', () => {
+        Object.assign(page, { period: 'month', month: undefined });
+        switchView(page, 'stats');
+        if (!state.goals.pages) { page.sheet = 'goals'; render(); } // with no goal yet, ask for one
+      }),
       state.books.length > 0 && filterBar(page, redraw, lens),
       searchForm,
       // only ever seen if the island had been put away
