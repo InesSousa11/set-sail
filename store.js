@@ -11,7 +11,7 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, mine: null, custom: [], items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
+    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
     sessions: [], facts: [], books: [], passages: [], log: [], marked: {}, goals: { pages: 0, books: 0 }, reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
@@ -61,6 +61,13 @@ const Store = (() => {
         sea: ['mind', 'creativity', 'hands', 'movement', 'line'].includes(c.sea) ? c.sea : 'line',
         steps: (Array.isArray(c.steps) ? c.steps : []).map(s => text(s, 80)).filter(Boolean).slice(0, 30)
       }));
+    // the home screen as you arranged it
+    const home = isObj(raw.home) ? raw.home : {};
+    data.home = {
+      order: (Array.isArray(home.order) ? home.order : []).map(id => text(id, 60)).filter(safeKey).slice(0, 80),
+      icons: pick(home.icons, Boolean), // widgets you turned into icons
+      names: pick(home.names, v => text(v, 20).trim())
+    };
     data.dreams = pick(raw.dreams, v => text(v, 160));
     data.paused = pick(raw.paused, Boolean);
     data.done = pick(raw.done, v => (Number(v) > 0 ? Number(v) : 0));

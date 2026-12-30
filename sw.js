@@ -1,7 +1,7 @@
 // Lets the app open with no internet. Online it always fetches the newest files.
-const CACHE = 'set-sail-v42';
+const CACHE = 'set-sail-v43';
 const FILES = [
-  './', 'index.html', 'styles.css', 'content.js', 'voyages.js', 'store.js', 'film.js', 'map.js', 'covers.js', 'icons.js', 'appicons.js', 'cozy.js', 'bookshelf.js', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'content.js', 'voyages.js', 'store.js', 'film.js', 'map.js', 'covers.js', 'icons.js', 'appicons.js', 'homescreen.js', 'cozy.js', 'bookshelf.js', 'app.js', 'manifest.webmanifest',
   'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
   ...['beach', 'magic', 'piano', 'reading', 'walk', 'sewing', 'curious', 'summit', 'wallet'].map(n => `art/${n}.svg`),
   ...[400, 500, 600, 700].map(w => `fonts/poppins-${w}.woff2`), 'fonts/grenze-600.woff2',

@@ -34,7 +34,8 @@
 
   let state = Store.load();
   let memories = [];
-  const nav = { tab: 'today', stack: [] };
+  // `home` is what is open over the home screen; `editing` is when its icons wiggle
+  const nav = { tab: 'today', stack: [], home: { sheet: null }, editing: false };
   let lastRoute = '';
   let ticker = 0;
   let pageUrls = [];
@@ -99,9 +100,9 @@
   /* ---------- goals and quests ---------- */
 
   const kitOf = id => KIT[id] || GENERIC;
-  const templates = () => GOALS.map(g => ({ ...g, dream: state.dreams[g.id] || g.dream }));
+  const templates = () => GOALS.map(g => ({ ...g, name: state.home.names[g.id] || g.name, dream: state.dreams[g.id] || g.dream }));
   // A goal of your own has no lessons: what goes on its board is up to you.
-  const customGoal = c => ({ id: c.id, name: c.name, art: c.art, icon: c.icon, own: c.own, dream: c.dream || 'Become really good at this', custom: true, lessons: [], practice: [] });
+  const customGoal = c => ({ id: c.id, name: state.home.names[c.id] || c.name, base: c.name, art: c.art, icon: c.icon, own: c.own, dream: c.dream || 'Become really good at this', custom: true, lessons: [], practice: [] });
   const allGoals = () => templates().filter(g => (state.mine || []).includes(g.id)).concat(state.custom.map(customGoal));
   // Also finds ready-made goals you are not using, so old journal entries keep their names.
   const findGoal = id => templates().concat(state.custom.map(customGoal)).find(g => g.id === id);
@@ -172,7 +173,7 @@
   function push(page) { nav.stack.push(page); render(); }
   function pop() { nav.stack.pop(); render(); }
   function replace(page) { nav.stack[nav.stack.length - 1] = page; render(); }
-  function goTab(tab) { nav.tab = tab; nav.stack = []; render(); }
+  function goTab(tab) { Object.assign(nav, { tab, stack: [], home: { sheet: null }, editing: false }); render(); }
 
   const backButton = (label = 'Back', go = pop) => h('button', { class: 'round back', 'aria-label': label, onclick: go },
     svg('<path d="M15 4l-8 8l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'));
@@ -323,16 +324,23 @@
 
   // The icon of a goal, like an app's on a phone. A picture you chose yourself is kept.
   function appIcon(goal, className = 'app-icon') {
-    const drawn = goal.own ? null : AppIcons.of(goal.custom ? goal.name : goal.id);
+    const drawn = goal.own ? null : AppIcons.of(goal.custom ? goal.base : goal.id); // a new name keeps its drawing
     if (!drawn) return h('span', { class: `${className} own-picture`, 'aria-hidden': 'true' }, badge(goal, 'app-picture'));
     const icon = svg(drawn.drawing, '0 0 60 60', className);
     icon.style.background = drawn.colour;
     return icon;
   }
 
+  // Reading still wants you today until the day's pages are read.
+  const pagesLeftToday = () => (state.goals.pages ? Math.max(0, state.goals.pages - (pagesByDay().get(dayNumber(Date.now())) || 0)) : 0);
+  const alertFor = goal => (goal.id === 'reading' ? pagesLeftToday() : 0);
+
   // One goal on the home screen: its icon, with its name under it.
   function meCard(goal, open) {
-    return h('button', { class: 'me-card', onclick: open }, appIcon(goal), h('b', { class: 'me-name' }, goal.name));
+    const left = alertFor(goal);
+    return h('button', { type: 'button', class: 'me-card home-item', 'data-id': goal.id, onclick: open },
+      h('span', { class: 'app-slot' }, appIcon(goal), left > 0 && h('span', { class: 'alert', role: 'img', 'aria-label': `${plural(left, 'page')} left today` }, Math.min(left, 999))),
+      h('b', { class: 'me-name' }, goal.name));
   }
 
   /* A goal that has something to tell gets a widget, half the screen wide, like a phone's. For now, that is
@@ -358,8 +366,10 @@
       ? h('button', { type: 'button', class: 'widget-book', 'aria-label': [`Keep reading ${book.title}`, where].filter(Boolean).join(', '), onclick: () => openBook(book) }, bookFace(book))
       : h('button', { type: 'button', class: 'widget-book none', 'aria-label': nothing, onclick: () => (state.books.length ? island() : push({ name: 'book', id: '' })) },
         h('span', { class: 'widget-gap' }, '+'));
-    return h('div', { class: 'widget-slot' },
+    const left = alertFor(goal);
+    return h('div', { class: 'widget-slot home-item', 'data-id': goal.id, 'data-wide': '1' },
       h('div', { class: 'widget' },
+        left > 0 && h('span', { class: 'alert dot', role: 'img', 'aria-label': `${plural(left, 'page')} left today` }),
         // anywhere else on it opens the island
         h('button', { type: 'button', class: 'widget-open', 'aria-label': 'Open Book Island', onclick: () => island() }),
         h('div', { class: 'widget-top' },
@@ -370,13 +380,80 @@
               book.pages > 0 && h('span', { class: 'progress' }, h('span', { style: `width:${Math.round(Math.min(1, book.page / book.pages) * 100)}%` })),
               `page ${book.page}`),
             !book && h('span', { class: 'widget-where' }, nothing))),
-        state.books.length > 0 && todayStrip('Open your stats', () =>
-          // with no goal yet, ask for one
-          island({ view: 'stats', period: 'month', sheet: state.goals.pages ? null : 'goals' }))),
+        state.books.length > 0 && todayStrip('Log your page', () => {
+          nav.home = { sheet: state.goals.pages ? 'log' : 'goals' }; // with no goal yet, ask for one
+          render();
+        })),
       h('button', { type: 'button', class: 'me-card', onclick: () => island() }, h('b', { class: 'me-name' }, goal.name)));
   }
 
   const WIDGETS = { reading: readingWidget };
+  const isWidget = goal => Boolean(WIDGETS[goal.id]) && !state.home.icons[goal.id];
+
+  // Your goals where you put them. Until you move something, widgets come first.
+  function homeOrder(goals) {
+    const rank = goal => { const i = state.home.order.indexOf(goal.id); return i < 0 ? state.home.order.length : i; };
+    return [...goals].sort((a, b) => rank(a) - rank(b) || Number(isWidget(b)) - Number(isWidget(a)));
+  }
+
+  const MENU = {
+    widget: '<path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M4 14h16" stroke="currentColor" stroke-width="2.2"/>',
+    icon: '<rect x="6" y="6" width="12" height="12" rx="3.500" fill="currentColor"/>',
+    rename: '<path d="M9 4c2 0 3 1 3 3v10c0 2-1 3-3 3M15 4c-2 0-3 1-3 3M15 20c-2 0-3-1-3-3M9.500 12h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    move: '<path d="M12 3v18M3 12h18M9 6l3-3l3 3M9 18l3 3l3-3M6 9l-3 3l3 3M18 9l3 3l-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+  };
+
+  function setEditing(on) {
+    nav.editing = on;
+    // only a class, so the icon under your finger is not drawn again
+    if (on) view.classList.add('editing-home');
+    else render();
+  }
+
+  // What holding an icon or a widget offers.
+  function homeActions(id) {
+    const goal = findGoal(id);
+    const action = (label, icon, run) => ({ label, icon: () => svg(icon), run });
+    const redraw = () => { save(); render(); };
+    return [
+      id === 'reading' && action('Log my page', BAR.log, () => { nav.home = { sheet: 'log' }; render(); }),
+      WIDGETS[id] && (isWidget(goal)
+        ? action('Turn into an icon', MENU.icon, () => { state.home.icons[id] = true; redraw(); })
+        : action('Turn into a widget', MENU.widget, () => { delete state.home.icons[id]; redraw(); })),
+      action('Rename', MENU.rename, () => { nav.home = { sheet: { rename: id } }; render(); }),
+      action('Move', MENU.move, () => setEditing(true))
+    ].filter(Boolean);
+  }
+
+  function renameWindow(goal) {
+    const close = () => { nav.home = { sheet: null }; render(); };
+    const first = goal.custom ? goal.base : GOALS.find(g => g.id === goal.id).name;
+    const input = h('input', { type: 'text', maxlength: 20, 'aria-label': 'Name', enterkeyhint: 'done' });
+    input.value = goal.name;
+    afterRender.push(() => input.focus());
+    return popUp('Rename', close, h('form', {
+      class: 'goals-form',
+      onsubmit: e => {
+        e.preventDefault();
+        const name = input.value.trim();
+        if (name && name !== first) state.home.names[goal.id] = name;
+        else delete state.home.names[goal.id]; // nothing puts the first name back
+        input.blur();
+        save();
+        close();
+      }
+    }, input, h('button', { type: 'submit', class: 'cta' }, 'Save')));
+  }
+
+  // The pop-ups that open over the home screen.
+  function homeSheet() {
+    const sheet = nav.home.sheet;
+    const close = () => { nav.home = { sheet: null }; render(); };
+    if (sheet === 'log') return logWindow(nav.home);
+    if (sheet === 'goals') return popUp('Reading goals', close, goalsForm(close));
+    const goal = sheet && findGoal(sheet.rename);
+    return goal ? renameWindow(goal) : null;
+  }
 
   function todayTab() {
     const active = state.active && findQuest(state.active.questId);
@@ -393,7 +470,8 @@
     return [
       h('header', { class: 'hello' },
         h('h1', {}, 'Hello, ', h('b', {}, state.profile.name)),
-        h('button', { class: 'avatar', 'aria-label': 'Your wanted poster', onclick: () => goTab('me') }, avatar())),
+        h('button', { class: 'avatar', 'aria-label': 'Your wanted poster', onclick: () => goTab('me') }, avatar()),
+        h('button', { type: 'button', class: 'home-done', onclick: () => setEditing(false) }, 'Done')),
       h('h2', { class: 'ask' }, 'What do you want to improve today?'),
       state.news && h('div', { class: 'banner' },
         h('span', {}, 'A new look! What you logged before is in your Journal.'),
@@ -403,9 +481,10 @@
       active && h('button', { class: 'banner continue', onclick: () => push({ name: 'quest', id: active.id }) },
         h('span', {}, `Continue: ${fill(active.title)}`), h('b', {}, '›')),
       h('div', { class: 'me-grid' },
-        mine.filter(goal => WIDGETS[goal.id]).map(goal => WIDGETS[goal.id](goal)),
-        mine.filter(goal => !WIDGETS[goal.id]).map(goal => meCard(goal, () => push({ name: 'goal', id: goal.id }))),
-        h('button', { class: 'me-card add', onclick: () => push({ name: 'newgoal' }) }, h('i', { class: 'app-icon', 'aria-hidden': 'true' }, '+'), h('b', { class: 'me-name' }, 'New goal'))),
+        HomeScreen.place([
+          ...homeOrder(mine).map(goal => (isWidget(goal) ? WIDGETS[goal.id](goal) : meCard(goal, () => push({ name: 'goal', id: goal.id })))),
+          h('button', { type: 'button', class: 'me-card add home-item', onclick: () => push({ name: 'newgoal' }) }, h('i', { class: 'app-icon', 'aria-hidden': 'true' }, '+'), h('b', { class: 'me-name' }, 'New goal'))
+        ])),
       mine.length > 0 && [
         h('h2', { class: 'small-title' }, 'Not sure? How do you feel?'),
         moodRow(nav.mood, choose),
@@ -416,7 +495,8 @@
             h('span', { class: 'goal-info' }, h('b', {}, goal.name), h('span', {}, idea.say)),
             h('i', { 'aria-hidden': 'true' }, '›'));
         }))
-      ]
+      ],
+      homeSheet()
     ];
   }
 
@@ -2041,8 +2121,8 @@
         input.blur();
         celebrating(() => turnTo(book, Number(input.value)));
         save();
-        if (book.pages && book.page >= book.pages && confirm(`Finished “${book.title}”?`)) { finishBook(book); return; }
         if (done) done();
+        if (book.pages && book.page >= book.pages && confirm(`Finished “${book.title}”?`)) { finishBook(book); return; }
         render();
       }
     }, input, button, hint);
@@ -2127,7 +2207,7 @@
   function logWindow(page) {
     const close = () => { page.sheet = null; render(); };
     const reading = readingNow();
-    const chosen = reading.find(book => book.id === page.pick) || reading[0];
+    const chosen = reading.find(book => book.id === page.pick) || lastPicked();
     if (!chosen) return popUp('Today’s reading', close, h('p', { class: 'soft' }, 'Start a book on your island, then note your pages here.'));
     return popUp('What page are you on?', close,
       h('div', { class: 'log-one' },
@@ -2140,6 +2220,98 @@
         h('b', {}, chosen.title),
         h('p', { class: 'soft small' }, chosen.pages ? `You were on page ${chosen.page} of ${chosen.pages}` : `You were on page ${chosen.page}`)),
       pageTurn(chosen, () => { page.sheet = null; }));
+  }
+
+  /* ---------- one day of the calendar ---------- */
+
+  const noonOf = day => new Date(day * 86400000 + 43200000).setHours(12, 0, 0, 0);
+  const dayName = day => new Date(noonOf(day)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const notesOn = (book, day) => state.log.filter(e => e.bookId === book.id && dayNumber(e.date) === day);
+  const pagesIn = notes => Math.max(0, notes.reduce((sum, e) => sum + e.pages, 0));
+
+  /* What putting a day right would do. The page you are on is taken as true: pages added to an
+     earlier day come out of the next day you noted, and only what is left over moves your page. */
+  function dayChange(book, day, pages) {
+    const sums = new Map();
+    state.log.filter(e => e.bookId === book.id).forEach(e => { const d = dayNumber(e.date); sums.set(d, (sums.get(d) || 0) + e.pages); });
+    const more = pages - (sums.get(day) || 0);
+    const next = [...sums.keys()].filter(d => d > day && sums.get(d) > 0).sort((a, b) => a - b)[0];
+    const moved = next === undefined ? 0 : more > 0 ? Math.min(more, sums.get(next)) : more;
+    const page = book.status === 'read' ? book.page : Math.max(0, Math.min(book.pages || Infinity, book.page + more - moved));
+    return { next, moved, page, left: next === undefined ? 0 : sums.get(next) - moved };
+  }
+
+  function setDayPages(book, day, pages) {
+    const change = dayChange(book, day, pages);
+    const put = (d, n) => {
+      const old = notesOn(book, d);
+      state.log = state.log.filter(e => !old.includes(e));
+      if (n > 0) state.log.push({ date: old.length ? old[old.length - 1].date : noonOf(d), bookId: book.id, pages: n });
+    };
+    put(day, pages);
+    if (change.moved) put(change.next, change.left);
+    book.page = change.page;
+  }
+
+  // The number of pages of one day, and a box to say what it really was.
+  function dayWindow(page) {
+    const close = () => { page.sheet = null; render(); };
+    const { day } = page.sheet;
+    const title = new Date(noonOf(day)).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    const noted = booksByDay().get(day) || new Map();
+    const total = [...noted.values()].reduce((sum, e) => sum + e.pages, 0);
+    const ends = finishedOn(day);
+    // the books you may have read then: those noted, those you are on, and those finished since
+    const since = state.books.filter(b => b.status === 'read' && b.finished && dayNumber(b.finished) >= day).sort((a, b) => a.finished - b.finished).slice(0, 6);
+    const books = [...new Set([...[...noted.keys()].map(findBook), ...readingNow(), ...since])].filter(Boolean);
+    const chosen = books.find(b => b.id === page.pick) || (!noted.size && lastPicked()) || books[0];
+    const head = [
+      h('p', { class: 'day-total' }, total ? [h('b', {}, total), total === 1 ? 'page' : 'pages'] : noted.size ? 'You read, with no pages noted.' : 'Nothing noted.'),
+      ends.length > 0 && h('p', { class: 'day-done' }, star(), `You finished ${ends.map(b => b.title).join(' and ')}!`)
+    ];
+    if (!chosen) return popUp(title, close, head, h('p', { class: 'soft center-text' }, 'Start a book on your island, then note your pages here.'));
+
+    const have = pagesIn(notesOn(chosen, day));
+    const input = h('input', { type: 'number', inputmode: 'numeric', min: 0, placeholder: '0', 'aria-label': `Pages of ${chosen.title} that day` });
+    input.value = have || '';
+    const button = h('button', { type: 'submit', disabled: true }, 'Save');
+    const hint = h('p', { class: 'page-hint', 'aria-live': 'polite' });
+    const value = () => Number(input.value || 0);
+    const problem = () => (!Number.isInteger(value()) || value() < 0 ? 'Whole pages only.' : chosen.pages && value() > chosen.pages ? `This book has ${chosen.pages} pages.` : '');
+    input.addEventListener('input', () => {
+      const wrong = problem();
+      button.disabled = Boolean(wrong) || value() === have;
+      if (button.disabled) { hint.textContent = wrong; return; }
+      const change = dayChange(chosen, day, value());
+      // say what else this changes, before you save it
+      hint.textContent = change.moved
+        ? `${dayName(change.next)} becomes ${plural(change.left, 'page')}${change.page === chosen.page ? `, so you stay on page ${chosen.page}.` : `. You’ll be on page ${change.page}.`}`
+        : change.page !== chosen.page ? `You’ll be on page ${change.page}.` : '';
+    });
+    const form = h('form', {
+      class: 'page-turn', novalidate: true,
+      onsubmit: e => {
+        e.preventDefault();
+        if (problem() || value() === have) return;
+        input.blur();
+        celebrating(() => setDayPages(chosen, day, value()));
+        save();
+        page.sheet = null;
+        if (chosen.status === 'reading' && chosen.pages && chosen.page >= chosen.pages && confirm(`Finished “${chosen.title}”?`)) { finishBook(chosen); return; }
+        render();
+      }
+    }, input, button, hint);
+    return popUp(title, close, h('div', { class: 'day-window' },
+      head,
+      h('div', { class: 'log-one' },
+        books.length > 1
+          ? h('div', { class: 'pick-books', role: 'group', 'aria-label': 'Which book' }, books.map(book => h('button', {
+            type: 'button', 'aria-label': book.title, 'aria-pressed': String(book === chosen), onclick: () => { page.pick = book.id; render(); }
+          }, miniCover(book))))
+          : miniCover(chosen),
+        h('b', {}, chosen.title),
+        h('p', { class: 'soft small' }, 'Pages you read that day')),
+      form));
   }
 
   /* ---------- today, in one line ---------- */
@@ -2159,7 +2331,8 @@
     return h('button', { type: 'button', class: `today-strip${done ? ' reached' : ''}`, 'aria-label': `${spoken}. ${label}`, onclick: press },
       svg(READER, '-2 -2 32 32', 'reader'),
       goal > 0 && h('span', { class: 'strip-bar' }, h('i', { style: `width:${Math.min(100, read / goal * 100)}%` })),
-      h('b', {}, done && star(), words));
+      h('b', {}, done && star(), words),
+      goal > 0 && h('span', { class: 'strip-log', 'aria-hidden': 'true' }, svg(BAR.log)));
   }
 
   /* ---------- your stats: the month, the year, and you ---------- */
@@ -2205,10 +2378,10 @@
     const amountOf = day => booksOf(day).reduce((sum, x) => sum + x.pages, 0);
     const open = sheet => { page.sheet = sheet; render(); };
     const close = () => open(null);
-    const turnMonth = by => { page.month = month + by; page.day = undefined; render(); };
+    const turnMonth = by => { page.month = month + by; render(); };
 
     /* ---- the calendar: deeper colour for more pages, a star when you finish a book ---- */
-    const picked = monthDays.has(page.day) ? page.day : undefined;
+    const picked = page.sheet && page.sheet.day;
     const cell = date => {
       const day = dayNumber(date.getTime());
       const list = booksOf(day);
@@ -2220,23 +2393,12 @@
         type: 'button',
         class: `day s${done ? shadeOf(amount) : 0}${done ? ' done' : ''}${ends.length ? ' fin' : ''}${day === today ? ' today' : ''}${day === picked ? ' picked' : ''}${later ? ' later' : ''}`,
         disabled: later,
-        'aria-pressed': String(day === picked),
         'aria-label': `${date.getDate()} ${monthName}${done ? `, read${list.length ? `: ${list.map(x => x.book.title).join(', ')}` : ''}${amount ? `, ${plural(amount, 'page')}` : ''}` : ''}${ends.length ? `. Finished ${ends.map(b => b.title).join(' and ')}` : ''}`,
-        onclick: () => { page.day = day === picked ? undefined : day; render(); }
+        onclick: () => { page.sheet = { day }; page.pick = undefined; render(); }
       },
         h('span', { class: 'day-number' }, date.getDate()),
         h('span', { class: `day-covers${list.length > 1 ? ' several' : ''}` }, list.length ? dayStack(list.map(x => x.book)) : done && flame()),
         ends.length > 0 && h('span', { class: 'fin-star' }, star()));
-    };
-    // the day you pressed: how many pages, and what you finished
-    const dayInfo = day => {
-      const date = dates.find(d => dayNumber(d.getTime()) === day);
-      const amount = amountOf(day);
-      const ends = finishedOn(day);
-      return h('div', { class: 'day-info', 'aria-live': 'polite' },
-        h('b', {}, date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
-        h('span', {}, amount ? plural(amount, 'page') : days.has(day) ? 'Read' : 'No reading'),
-        ends.length > 0 && h('p', {}, star(), `You finished ${ends.map(b => b.title).join(' and ')}!`));
     };
     const calendar = h('section', { class: 'calendar' },
       h('div', { class: 'cal-head' },
@@ -2251,8 +2413,7 @@
         dates.map(cell)),
       h('div', { class: 'cal-key' },
         h('span', { class: 'key-fin' }, star(), 'Finished a book'),
-        'Fewer', [0, 1, 2, 3, 4].map(n => h('i', { class: `s${n}` })), 'More'),
-      picked !== undefined && dayInfo(picked));
+        'Fewer', [0, 1, 2, 3, 4].map(n => h('i', { class: `s${n}` })), 'More'));
 
     /* ---- where the month's pages went ---- */
     const tally = new Map();
@@ -2306,7 +2467,7 @@
     const now = new Date();
     const today = dayNumber(now.getTime());
     const year = page.year ?? now.getFullYear();
-    const turn = by => { page.year = year + by; page.yearDay = undefined; render(); };
+    const turn = by => { page.year = year + by; render(); };
     const lead = (new Date(year, 0, 1).getDay() + 6) % 7; // days of the first week that belong to the year before
     const length = Math.round((new Date(year + 1, 0, 1) - new Date(year, 0, 1)) / 86400000);
     let run = 0;
@@ -2323,17 +2484,18 @@
     const split = cells.find(c => c.date.getMonth() === 6).week;
     const weeks = cells[cells.length - 1].week + 1;
     const columns = Math.max(split, weeks - split);
-    const openMonth = m => { Object.assign(page, { period: 'month', month: year * 12 + m, day: undefined }); render(); window.scrollTo(0, 0); };
+    const openMonth = m => { Object.assign(page, { period: 'month', month: year * 12 + m }); render(); window.scrollTo(0, 0); };
 
     const square = (c, from) => {
-      const name = `${c.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}${c.amount ? `, ${plural(c.amount, 'page')}` : ', read'}`;
-      return h(c.done ? 'button' : 'i', {
-        class: `heat-cell ${c.day > today ? 'later' : `s${c.done ? shadeOf(c.amount) : 0}`}${c.ends.length ? ' fin' : ''}${c.day === today ? ' now' : ''}${c.day === page.yearDay ? ' picked' : ''}`,
+      const past = c.day <= today;
+      const what = c.amount ? plural(c.amount, 'page') : c.done ? 'read' : 'no reading';
+      return h(past ? 'button' : 'i', {
+        class: `heat-cell ${past ? `s${c.done ? shadeOf(c.amount) : 0}` : 'later'}${c.ends.length ? ' fin' : ''}${c.day === today ? ' now' : ''}${page.sheet && c.day === page.sheet.day ? ' picked' : ''}`,
         style: `grid-column:${c.week - from + 2};grid-row:${c.weekday + 2}`,
-        type: c.done ? 'button' : null,
-        'aria-label': c.done ? name : null,
+        type: past ? 'button' : null,
+        'aria-label': past ? `${c.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}, ${what}` : null,
         'data-date': `${c.date.getMonth() + 1}-${c.date.getDate()}`,
-        onclick: c.done ? () => { page.yearDay = page.yearDay === c.day ? undefined : c.day; render(); } : null
+        onclick: past ? () => { page.sheet = { day: c.day }; page.pick = undefined; render(); } : null
       });
     };
     // one band of weeks: month names above, a few weekdays at the side
@@ -2350,7 +2512,6 @@
     const pages = cells.reduce((sum, c) => sum + c.amount, 0);
     const read = cells.filter(c => c.done).length;
     const finished = booksFinished(d => d.getFullYear() === year);
-    const chosen = cells.find(c => c.day === page.yearDay);
     return [[h('section', { class: 'year' },
       h('div', { class: 'cal-head' },
         h('h2', {}, year),
@@ -2360,10 +2521,6 @@
       h('div', { class: 'cal-key' },
         h('span', { class: 'key-fin' }, h('i', { class: 'fin' }), 'Finished a book'),
         'Fewer', [0, 1, 2, 3, 4].map(n => h('i', { class: `s${n}` })), 'More'),
-      chosen && h('div', { class: 'day-info', 'aria-live': 'polite' },
-        h('b', {}, chosen.date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })),
-        h('span', {}, chosen.amount ? plural(chosen.amount, 'page') : 'Read'),
-        chosen.ends.length > 0 && h('p', {}, star(), `You finished ${chosen.ends.map(b => b.title).join(' and ')}!`)),
       h('div', { class: 'figures four' },
         figure(pages, pages === 1 ? 'page' : 'pages', 'stat-pages'),
         figure(read, read === 1 ? 'day read' : 'days read', 'stat-days'),
@@ -2494,18 +2651,17 @@
 
   function statsView(page) {
     const period = page.period || 'month';
-    const close = () => { page.sheet = null; render(); };
     const [nodes, sheet] = period === 'year' ? yearView(page) : period === 'you' ? aboutView(page) : monthView(page);
     return [
       h('div', { class: 'lib tracker' },
-        h('header', { class: 'page-head' }, backButton(), h('h1', {}, 'Stats')),
-        todayStrip('Change your goals', () => { page.sheet = 'goals'; render(); }),
+        h('header', { class: 'page-head' }, backButton(), h('h1', {}, 'Stats'),
+          h('button', { type: 'button', class: 'round goals-button', 'aria-label': 'Reading goals', onclick: () => { page.sheet = 'goals'; render(); } },
+            svg('<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.500" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.600" fill="currentColor"/>'))),
         h('div', { class: 'seg', role: 'group', 'aria-label': 'What to look at' }, PERIODS.map(([id, label]) => h('button', {
           type: 'button', 'aria-pressed': String(period === id), onclick: () => { page.period = id; page.sheet = null; render(); }
         }, label))),
         nodes),
-      page.sheet === 'goals' && popUp('Reading goals', close, goalsForm(close)),
-      sheet
+      page.sheet && page.sheet.day !== undefined ? dayWindow(page) : sheet
     ];
   }
 
@@ -2729,7 +2885,8 @@
   function nookPage(goal, page) {
     const view = page.view || 'shelves';
     const inside = view === 'stats' ? statsView(page) : view === 'passages' ? passagesView(page) : shelvesView(goal, page);
-    return [inside, page.sheet === 'log' && logWindow(page), islandBar(page, view)];
+    const close = () => { page.sheet = null; render(); };
+    return [inside, page.sheet === 'log' && logWindow(page), page.sheet === 'goals' && popUp('Reading goals', close, goalsForm(close)), islandBar(page, view)];
   }
 
   function shelvesView(goal, page) {
@@ -2783,10 +2940,10 @@
           window.scrollTo(0, 0);
         }),
         h('h1', {}, 'Book Island')),
-      state.books.length > 0 && todayStrip('Open your stats', () => {
-        Object.assign(page, { period: 'month', month: undefined });
-        switchView(page, 'stats');
-        if (!state.goals.pages) { page.sheet = 'goals'; render(); } // with no goal yet, ask for one
+      state.books.length > 0 && todayStrip('Log your page', () => {
+        page.sheet = state.goals.pages ? 'log' : 'goals'; // with no goal yet, ask for one
+        page.pick = undefined;
+        render();
       }),
       state.books.length > 0 && filterBar(page, redraw, lens),
       searchForm,
@@ -3517,6 +3674,8 @@
 
     const content = !state.profile ? onboarding() : choosing ? choosePage() : page ? PAGES[page.name](page) : TABS[nav.tab]();
     view.className = !state.profile ? 'welcome' : choosing ? 'choosing' : page ? `page page-${page.name}` : `tab tab-${nav.tab}`;
+    if (page || nav.tab !== 'today') Object.assign(nav, { editing: false, home: { sheet: null } });
+    if (nav.editing) view.classList.add('editing-home');
     view.replaceChildren(...[content].flat(Infinity).filter(Boolean));
     afterRender.splice(0).forEach(run => run());
 
@@ -3542,7 +3701,20 @@
     shownOn = dayNumber(Date.now());
     const page = nav.stack.at(-1);
     // only where nothing half-written could be lost
-    if (state.profile && (!page || (page.name === 'goal' && !page.sheet && !page.typing))) render();
+    if (state.profile && !nav.home.sheet && (!page || (page.name === 'goal' && !page.sheet && !page.typing))) render();
+  });
+
+  HomeScreen.attach(view, {
+    h,
+    isEditing: () => nav.editing,
+    setEditing,
+    actionsFor: homeActions,
+    reorder: order => {
+      // goals put away keep their old places at the back
+      state.home.order = [...order, ...state.home.order.filter(id => !order.includes(id))];
+      save();
+      render();
+    }
   });
 
   // Keeps a log carried over from the first version. An empty journal is never written.
