@@ -2113,7 +2113,51 @@
       pageTurn(chosen, () => { page.sheet = null; }));
   }
 
-  function statsView(page) {
+  /* ---------- today, in one line ---------- */
+
+  const ARROW = '<path d="M9 5l7 7l-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+  const PEN = '<path d="M4 20l1.300-5.200L15.600 4.500a2.200 2.200 0 0 1 3.100 0l.8.8a2.200 2.200 0 0 1 0 3.100L9.200 18.700z" fill="currentColor"/>';
+
+  // What you have read today against your goal: on the island, and at the top of your stats.
+  function todayStrip(label, icon, press) {
+    const goal = state.goals.pages;
+    const read = pagesByDay().get(dayNumber(Date.now())) || 0;
+    const left = Math.max(0, goal - read);
+    const words = goal ? `${read} of ${plural(goal, 'page')} today` : `${plural(read, 'page')} read today`;
+    const rest = !goal ? 'Set a daily goal' : left ? `${left} to go` : 'Goal reached!';
+    return h('button', { type: 'button', class: `today-strip${goal && !left ? ' reached' : ''}`, 'aria-label': `${words}. ${rest}. ${label}`, onclick: press },
+      h('span', { class: 'strip-words' }, h('b', {}, words), h('span', {}, rest)),
+      goal > 0 && h('span', { class: 'strip-bar' }, h('i', { style: `width:${Math.min(100, read / goal * 100)}%` })),
+      h('span', { class: 'strip-go' }, svg(icon)));
+  }
+
+  /* ---------- your stats: the month, the year, and you ---------- */
+
+  const figure = (value, words, name) => h('div', {}, h('b', { class: name }, value), h('span', {}, words));
+  const shadeOf = amount => (amount >= 50 ? 4 : amount >= 25 ? 3 : amount >= 10 ? 2 : 1);
+  // one flat colour for each slice of a chart, in the order things come
+  const SLICES = ['#d8632a', '#4f8a62', '#2f8f8a', '#d99a1e', '#7a4f33', '#3a95d3', '#c4527a', '#8c7ab8'];
+
+  // A ring split by share, with a number in the middle.
+  function donut(parts, big, small) {
+    const radius = 70;
+    const round = 2 * Math.PI * radius;
+    const total = parts.reduce((sum, p) => sum + p.value, 0);
+    const slices = parts.filter(p => p.value > 0);
+    let at = 0;
+    const arcs = slices.map(p => {
+      const length = p.value / total * round;
+      const gap = slices.length > 1 ? Math.min(3, length / 3) : 0;
+      const arc = `<circle cx="90" cy="90" r="${radius}" fill="none" stroke="${p.colour}" stroke-width="24" stroke-dasharray="${(length - gap).toFixed(1)} ${(round - length + gap).toFixed(1)}" stroke-dashoffset="${(-at).toFixed(1)}" transform="rotate(-90 90 90)"/>`;
+      at += length;
+      return arc;
+    });
+    return h('div', { class: 'donut' },
+      svg(`<circle cx="90" cy="90" r="${radius}" fill="none" stroke="#f0e6df" stroke-width="24"/>${arcs.join('')}`, '0 0 180 180', 'donut-ring'),
+      h('div', { class: 'donut-middle' }, h('b', {}, big), h('span', {}, small)));
+  }
+
+  function monthView(page) {
     const byDay = booksByDay();
     const days = readingDays();
     const streak = streakOf(days);
@@ -2127,37 +2171,12 @@
     const monthDays = new Set(dates.map(d => dayNumber(d.getTime())));
     const monthName = first.toLocaleDateString('en-GB', { month: 'long' });
     const booksOf = day => [...(byDay.get(day) || new Map())].map(([id, entry]) => ({ book: findBook(id), ...entry })).filter(x => x.book);
+    const amountOf = day => booksOf(day).reduce((sum, x) => sum + x.pages, 0);
     const open = sheet => { page.sheet = sheet; render(); };
     const close = () => open(null);
     const turnMonth = by => { page.month = month + by; page.day = undefined; render(); };
 
-    // how long you have been on each book this month
-    const tally = new Map();
-    let pages = 0;
-    monthDays.forEach(day => booksOf(day).forEach(x => {
-      const sum = tally.get(x.book) || { days: 0, pages: 0 };
-      tally.set(x.book, { days: sum.days + 1, pages: sum.pages + x.pages });
-      pages += x.pages;
-    }));
-    const finished = booksFinished(d => d.getFullYear() === year && d.getMonth() === index);
-
-    /* ---- today: how far to your goal ---- */
-    const goal = state.goals.pages;
-    const read = pagesByDay().get(today) || 0;
-    const left = Math.max(0, goal - read);
-    const todayCard = h('section', { class: `card today${goal && !left ? ' reached' : ''}` },
-      h('div', { class: 'today-head' },
-        h('h2', {}, 'Today'),
-        h('button', { type: 'button', class: 'goal-edit', onclick: () => open('goals') }, goal ? 'Edit goal' : 'Set a goal')),
-      h('p', { class: 'today-count' }, h('b', {}, read), h('span', {}, goal ? `of ${plural(goal, 'page')}` : `${read === 1 ? 'page' : 'pages'} read`)),
-      goal > 0 && h('div', { class: 'today-bar', role: 'progressbar', 'aria-label': 'Today’s pages', 'aria-valuemin': 0, 'aria-valuemax': goal, 'aria-valuenow': Math.min(read, goal) },
-        h('span', { style: `width:${Math.min(100, read / goal * 100)}%` })),
-      goal > 0 && h('p', { class: 'today-left' }, left ? `${plural(left, 'page')} to go` : 'Goal reached!'),
-      h('button', { type: 'button', class: 'cta', onclick: () => open('log') }, 'Log today’s reading'));
-
     /* ---- the calendar: deeper colour for more pages, a star when you finish a book ---- */
-    const shade = amount => (amount >= 50 ? 4 : amount >= 25 ? 3 : amount >= 10 ? 2 : 1);
-    const amountOf = day => booksOf(day).reduce((sum, x) => sum + x.pages, 0);
     const picked = monthDays.has(page.day) ? page.day : undefined;
     const cell = date => {
       const day = dayNumber(date.getTime());
@@ -2168,7 +2187,7 @@
       const later = day > today;
       return h('button', {
         type: 'button',
-        class: `day s${done ? shade(amount) : 0}${done ? ' done' : ''}${ends.length ? ' fin' : ''}${day === today ? ' today' : ''}${day === picked ? ' picked' : ''}${later ? ' later' : ''}`,
+        class: `day s${done ? shadeOf(amount) : 0}${done ? ' done' : ''}${ends.length ? ' fin' : ''}${day === today ? ' today' : ''}${day === picked ? ' picked' : ''}${later ? ' later' : ''}`,
         disabled: later,
         'aria-pressed': String(day === picked),
         'aria-label': `${date.getDate()} ${monthName}${done ? `, read${list.length ? `: ${list.map(x => x.book.title).join(', ')}` : ''}${amount ? `, ${plural(amount, 'page')}` : ''}` : ''}${ends.length ? `. Finished ${ends.map(b => b.title).join(' and ')}` : ''}`,
@@ -2204,52 +2223,238 @@
         'Fewer', [0, 1, 2, 3, 4].map(n => h('i', { class: `s${n}` })), 'More'),
       picked !== undefined && dayInfo(picked));
 
-    /* ---- the month's books: pages as bars, each book standing on the shelf ---- */
-    const books = [...tally].sort((a, b) => b[1].pages - a[1].pages || b[1].days - a[1].days);
-    const most = Math.max(1, ...books.map(([, sum]) => sum.pages));
-    const endedThisMonth = book => book.status === 'read' && book.finished && monthDays.has(dayNumber(book.finished));
-    const figure = (value, words, name) => h('div', {}, h('b', { class: name }, value), h('span', {}, words));
-    const shelves = [];
-    for (let i = 0; i < books.length; i += 4) {
-      const row = books.slice(i, i + 4);
-      shelves.push(h('div', { class: 'mb-shelf' },
-        h('div', { class: 'mb-row' }, row.map(([book, sum]) => h('button', {
-          type: 'button', class: 'mb-col',
-          'aria-label': `${book.title}: ${plural(sum.pages, 'page')}, ${plural(sum.days, 'day')}${endedThisMonth(book) ? ', finished' : ''}`,
-          onclick: () => open({ book: book.id })
+    /* ---- where the month's pages went ---- */
+    const tally = new Map();
+    let pages = 0;
+    monthDays.forEach(day => booksOf(day).forEach(x => {
+      const sum = tally.get(x.book) || { days: 0, pages: 0 };
+      tally.set(x.book, { days: sum.days + 1, pages: sum.pages + x.pages });
+      pages += x.pages;
+    }));
+    const books = [...tally].sort((a, b) => b[1].pages - a[1].pages || b[1].days - a[1].days)
+      .map(([book, sum], i) => ({ book, ...sum, colour: SLICES[i % SLICES.length] }));
+    const ended = book => book.status === 'read' && book.finished && monthDays.has(dayNumber(book.finished));
+    const daysRead = [...monthDays].filter(day => days.has(day)).length;
+    const finished = booksFinished(d => d.getFullYear() === year && d.getMonth() === index);
+    const bestDay = Math.max(0, ...[...monthDays].map(amountOf));
+    const where = h('section', { class: 'where' },
+      h('h2', {}, 'Where your pages went'),
+      books.length ? [
+        donut(books.map(b => ({ value: b.pages, colour: b.colour })), pages, pages === 1 ? 'page' : 'pages'),
+        h('div', { class: 'figures' },
+          figure(daysRead, daysRead === 1 ? 'day read' : 'days read', 'stat-days'),
+          figure(finished, finished === 1 ? 'book finished' : 'books finished', 'stat-books'),
+          figure(bestDay, 'pages on your best day', 'stat-best')),
+        h('div', { class: 'split' }, books.map(x => h('button', {
+          type: 'button', class: 'split-row',
+          'aria-label': `${x.book.title}: ${plural(x.pages, 'page')}, ${plural(x.days, 'day')}${ended(x.book) ? ', finished' : ''}`,
+          onclick: () => open({ book: x.book.id })
         },
-          h('span', { class: 'mb-value' }, `${sum.pages} p.`),
-          h('span', { class: 'mb-bar', style: `height:${Math.max(6, Math.round(sum.pages / most * 96))}px` }),
-          h('span', { class: 'mb-cover' }, miniCover(book), endedThisMonth(book) && h('span', { class: 'fin-star' }, star()))))),
-        h('div', { class: 'mb-ledge', 'aria-hidden': 'true' }, row.map(([, sum]) => h('span', {}, plural(sum.days, 'day'))))));
-    }
-    const yearBooks = booksFinished(d => d.getFullYear() === now.getFullYear());
-    const monthStats = h('section', { class: 'month-stats' },
-      h('h2', {}, `${monthName} in books`),
-      h('div', { class: 'figures' },
+          h('i', { style: `background:${x.colour}` }),
+          miniCover(x.book),
+          h('span', {}, h('b', {}, x.book.title), h('span', { class: 'soft small' }, `${plural(x.pages, 'page')} · ${plural(x.days, 'day')}`)),
+          ended(x.book) && star())))
+      ] : h('p', { class: 'soft center-text' }, `Nothing read in ${monthName} yet.`));
+
+    // a book from the list: open it, or take it off
+    const chosen = page.sheet && page.sheet.book && findBook(page.sheet.book);
+    const sheet = chosen && popUp(chosen.title, close,
+      tally.has(chosen) && h('p', { class: 'soft' }, `${plural(tally.get(chosen).days, 'day')} · ${plural(tally.get(chosen).pages, 'page')} in ${monthName}`),
+      h('button', { type: 'button', class: 'cta', onclick: () => { page.sheet = null; openBook(chosen); } }, 'Open book'),
+      h('button', { type: 'button', class: 'ghost', onclick: () => { unread(chosen, day => monthDays.has(day)); close(); } }, `Remove from ${monthName}’s calendar`),
+      h('button', { type: 'button', class: 'link center', onclick: () => { if (askToRemove(chosen)) { removeBook(chosen); close(); } } }, 'Remove from my library'));
+
+    return [[calendar, where], sheet];
+  }
+
+  // Twelve little months, a square a day.
+  function yearView(page) {
+    const byDay = booksByDay();
+    const days = readingDays();
+    const now = new Date();
+    const today = dayNumber(now.getTime());
+    const year = page.year ?? now.getFullYear();
+    const turn = by => { page.year = year + by; render(); };
+    let pages = 0;
+    let read = 0;
+    let run = 0;
+    let best = 0;
+    const months = Array.from({ length: 12 }, (_, m) => {
+      const first = new Date(year, m, 1);
+      let monthPages = 0;
+      let monthRead = 0;
+      const squares = Array.from({ length: new Date(year, m + 1, 0).getDate() }, (_, i) => {
+        const day = dayNumber(new Date(year, m, i + 1).getTime());
+        const done = days.has(day);
+        const amount = [...(byDay.get(day) || new Map()).values()].reduce((sum, e) => sum + e.pages, 0);
+        run = done ? run + 1 : 0;
+        best = Math.max(best, run);
+        if (done) monthRead++;
+        monthPages += amount;
+        return h('i', { class: day > today ? 'later' : `s${done ? shadeOf(amount) : 0}${finishedOn(day).length ? ' fin' : ''}${day === today ? ' now' : ''}` });
+      });
+      pages += monthPages;
+      read += monthRead;
+      return h('button', {
+        type: 'button', class: 'mini-month', disabled: first > now,
+        'aria-label': `${first.toLocaleDateString('en-GB', { month: 'long' })}: ${plural(monthRead, 'day')} read, ${plural(monthPages, 'page')}`,
+        onclick: () => { Object.assign(page, { period: 'month', month: year * 12 + m, day: undefined }); render(); window.scrollTo(0, 0); }
+      },
+        h('b', {}, first.toLocaleDateString('en-GB', { month: 'short' })),
+        h('span', { class: 'mini-days' }, Array.from({ length: (first.getDay() + 6) % 7 }, () => h('span', {})), squares));
+    });
+    const finished = booksFinished(d => d.getFullYear() === year);
+    return [[h('section', { class: 'year' },
+      h('div', { class: 'cal-head' },
+        h('h2', {}, year),
+        h('button', { type: 'button', 'aria-label': 'Year before', onclick: () => turn(-1) }, '‹'),
+        h('button', { type: 'button', 'aria-label': 'Year after', disabled: year >= now.getFullYear(), onclick: () => turn(1) }, '›')),
+      h('div', { class: 'year-grid' }, months),
+      h('div', { class: 'cal-key' },
+        h('span', { class: 'key-fin' }, h('i', { class: 'fin' }), 'Finished a book'),
+        'Fewer', [0, 1, 2, 3, 4].map(n => h('i', { class: `s${n}` })), 'More'),
+      h('div', { class: 'figures four' },
         figure(pages, pages === 1 ? 'page' : 'pages', 'stat-pages'),
-        figure(finished, finished === 1 ? 'book finished' : 'books finished', 'stat-books'),
-        figure(streak.best, 'best streak', 'stat-best')),
-      books.length ? shelves : h('p', { class: 'soft center-text' }, `Nothing read in ${monthName} yet.`),
-      state.goals.books > 0 && h('div', { class: 'goal-row-line year-goal' },
-        h('p', {}, h('span', {}, `${now.getFullYear()} goal`), h('b', {}, `${yearBooks} of ${plural(state.goals.books, 'book')}`)),
-        bar(yearBooks / state.goals.books)));
+        figure(read, read === 1 ? 'day read' : 'days read', 'stat-days'),
+        figure(finished, finished === 1 ? 'book' : 'books', 'stat-books'),
+        figure(best, 'best streak', 'stat-best')),
+      state.goals.books > 0 && year === now.getFullYear() && h('div', { class: 'goal-row-line year-goal' },
+        h('p', {}, h('span', {}, `${year} goal`), h('b', {}, `${finished} of ${plural(state.goals.books, 'book')}`)),
+        bar(finished / state.goals.books)))]];
+  }
 
-    // a book from the chart: open it, or take it off
-    const bookSheet = book => {
-      const sum = tally.get(book);
-      return popUp(book.title, close,
-        sum && h('p', { class: 'soft' }, `${plural(sum.days, 'day')} · ${plural(sum.pages, 'page')} in ${monthName}`),
-        h('button', { type: 'button', class: 'cta', onclick: () => { page.sheet = null; openBook(book); } }, 'Open book'),
-        h('button', { type: 'button', class: 'ghost', onclick: () => { unread(book, day => monthDays.has(day)); close(); } }, `Remove from ${monthName}’s calendar`),
-        h('button', { type: 'button', class: 'link center', onclick: () => { if (askToRemove(book)) { removeBook(book); close(); } } }, 'Remove from my library'));
-    };
+  // loved books count for more than ones you only finished
+  const STAR_WEIGHT = { '-1': 0, 0: 1, 1: 0, 2: 0.25, 3: 1, 4: 2, 5: 3 };
+  function favourites(books, key) {
+    const groups = new Map();
+    books.forEach(book => {
+      const name = key(book);
+      if (!name) return;
+      const group = groups.get(name) || { name, books: [], score: 0, stars: [] };
+      group.books.push(book);
+      group.score += STAR_WEIGHT[book.rating || 0];
+      if (book.rating > 0) group.stars.push(book.rating);
+      groups.set(name, group);
+    });
+    return [...groups.values()].sort((a, b) => b.score - a.score || b.books.length - a.books.length);
+  }
+  const average = list => list.reduce((sum, n) => sum + n, 0) / list.length;
+  const tenth = n => String(Math.round(n * 10) / 10);
+  const inStars = group => `${plural(group.books.length, 'book')}${group.stars.length ? ` · ★ ${tenth(average(group.stars))}` : ''}`;
+  const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+  // What your reading says about you. Each part only shows once there is something to say.
+  function aboutView(page) {
+    const read = state.books.filter(b => b.status === 'read');
+    const genres = favourites(read, b => b.genre);
+    const authors = favourites(read, b => b.author);
+    const rated = read.filter(b => b.rating);
+    const lines = state.passages.filter(p => p.colour && findBook(p.bookId));
+    const logged = state.log.filter(e => e.pages > 0 && findBook(e.bookId));
+    const covers = books => h('div', { class: 'fav-covers' }, [...books].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 4)
+      .map(b => h('button', { type: 'button', 'aria-label': `Open ${b.title}`, onclick: () => openBook(b) }, miniCover(b))));
+    const parts = [];
+
+    if (genres.length) {
+      parts.push(h('section', { class: 'fav genre-fav' },
+        h('p', { class: 'soft small' }, 'Your favourite genre'),
+        h('p', { class: 'fav-name' }, GENRES[genres[0].name]),
+        h('p', { class: 'soft small' }, inStars(genres[0])),
+        covers(genres[0].books)));
+    }
+    if (genres.length > 1) {
+      const mix = [...genres].sort((a, b) => b.books.length - a.books.length);
+      const total = mix.reduce((sum, g) => sum + g.books.length, 0);
+      parts.push(h('section', { class: 'mix' },
+        h('h2', {}, 'What you read'),
+        h('div', { class: 'mix-bar', 'aria-hidden': 'true' }, mix.map((g, i) => h('i', { style: `flex:${g.books.length};background:${SLICES[i % SLICES.length]}` }))),
+        mix.map((g, i) => h('p', { class: 'mix-row' },
+          h('i', { style: `background:${SLICES[i % SLICES.length]}` }),
+          h('b', {}, GENRES[g.name]),
+          h('span', { class: 'soft' }, `${Math.round(g.books.length / total * 100)}%`),
+          h('span', { class: 'mix-stars' }, g.stars.length ? `★ ${tenth(average(g.stars))}` : '')))));
+    }
+    if (authors.length) {
+      parts.push(h('section', { class: 'author-fav' },
+        h('h2', {}, 'Your favourite author'),
+        h('p', { class: 'big-line' }, authors[0].name),
+        h('p', { class: 'soft small' }, inStars(authors[0])),
+        covers(authors[0].books)));
+    }
+    if (lines.length) {
+      const count = colour => lines.filter(p => p.colour === colour).length;
+      const colours = [...new Set([...FLAGS, ...lines.map(p => p.colour)])];
+      const sense = colour => (DEFAULT_KEY.find(k => k[0] === colour) || ['', colour])[1];
+      const top = colours.reduce((best, c) => (count(c) > count(best) ? c : best));
+      parts.push(h('section', { class: 'moves' },
+        h('h2', {}, 'What moves you'),
+        h('p', { class: 'say' }, `Most of the lines you keep are “${sense(top)}”.`),
+        h('div', { class: 'flags' }, colours.map(c => h('button', {
+          type: 'button', class: `flag${count(c) ? '' : ' none'}`, disabled: !count(c), 'aria-label': `${sense(c)}: ${plural(count(c), 'passage')}`, style: `--postit:${POSTITS[c]}`,
+          onclick: () => { page.colour = c; switchView(page, 'passages'); }
+        }, h('i', {}, count(c) > 0 && h('em', {}, count(c))), h('span', {}, sense(c)))))));
+    }
+    if (logged.length) {
+      const week = WEEKDAYS.map((_, i) => logged.filter(e => (new Date(e.date).getDay() + 6) % 7 === i).reduce((sum, e) => sum + e.pages, 0));
+      const most = Math.max(...week);
+      const strongest = week.indexOf(most);
+      const part = date => { const hour = new Date(date).getHours(); return hour < 5 || hour >= 23 ? 'late at night' : hour < 12 ? 'in the morning' : hour < 18 ? 'in the afternoon' : 'in the evening'; };
+      const times = state.log.filter(e => e.pages >= 0).map(e => part(e.date));
+      const usual = times.reduce((best, t) => (times.filter(x => x === t).length > times.filter(x => x === best).length ? t : best));
+      const known = new Set(logged.map(e => dayNumber(e.date))).size;
+      parts.push(h('section', { class: 'when' },
+        h('h2', {}, 'When you read'),
+        h('p', { class: 'say' }, `${WEEKDAYS[strongest]} is your strongest day, and you usually note your reading ${usual}.`),
+        h('div', { class: 'week-bars', role: 'img', 'aria-label': week.map((n, i) => `${WEEKDAYS[i]} ${n} pages`).join(', ') },
+          week.map((n, i) => h('span', { class: i === strongest ? 'top' : '' }, h('i', { style: `height:${Math.max(4, Math.round(n / most * 74))}px` }), h('b', {}, WEEKDAYS[i][0])))),
+        known < 7 && h('p', { class: 'soft small' }, 'Early days: this gets truer each week.')));
+
+      const spans = read.filter(b => b.finished).map(b => {
+        const mine = logged.filter(e => e.bookId === b.id);
+        return mine.length ? dayNumber(b.finished) - dayNumber(Math.min(...mine.map(e => e.date))) + 1 : 0;
+      }).filter(n => n > 0);
+      const longest = read.filter(b => b.pages).sort((a, b) => b.pages - a.pages)[0];
+      parts.push(h('section', { class: 'pace' },
+        h('h2', {}, 'Your pace'),
+        h('div', { class: 'figures' },
+          figure(Math.round(logged.reduce((sum, e) => sum + e.pages, 0) / known), 'pages on a reading day', 'stat-pace'),
+          figure(spans.length ? Math.round(average(spans)) : '–', 'days a book takes you', 'stat-span'),
+          figure(longest ? longest.pages : '–', 'pages in your longest book', 'stat-long'))));
+    }
+    if (rated.length) {
+      const rows = STARS.filter(([v]) => v !== '-1' || rated.some(b => b.rating === -1));
+      const count = v => rated.filter(b => String(b.rating) === v).length;
+      const most = Math.max(...rows.map(([v]) => count(v)));
+      const loved = rated.filter(b => b.rating > 0);
+      parts.push(h('section', { class: 'rate' },
+        h('h2', {}, 'How you rate'),
+        loved.length > 0 && h('p', { class: 'say' }, `You give ${tenth(average(loved.map(b => b.rating)))} stars on average.`),
+        rows.map(([v, label]) => h('p', { class: 'rate-row' },
+          h('span', { class: 'rate-stars' }, label),
+          h('span', { class: 'rate-track' }, h('i', { style: `width:${count(v) / most * 100}%` })),
+          h('b', {}, count(v))))));
+    }
+
+    return [[h('div', { class: 'about' }, parts.length ? parts
+      : h('p', { class: 'soft center-text' }, 'Finish and rate a few books, and this page starts telling you about yourself.'))]];
+  }
+
+  const PERIODS = [['month', 'Month'], ['year', 'Year'], ['you', 'About you']];
+
+  function statsView(page) {
+    const period = page.period || 'month';
+    const close = () => { page.sheet = null; render(); };
+    const [nodes, sheet] = period === 'year' ? yearView(page) : period === 'you' ? aboutView(page) : monthView(page);
     return [
-      pageHead('Reading calendar'),
-      h('div', { class: 'pad tracker' }, todayCard, calendar, monthStats),
+      h('div', { class: 'lib tracker' },
+        h('header', { class: 'page-head' }, backButton(), h('h1', {}, 'Stats')),
+        todayStrip('Change your goals', PEN, () => { page.sheet = 'goals'; render(); }),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'What to look at' }, PERIODS.map(([id, label]) => h('button', {
+          type: 'button', 'aria-pressed': String(period === id), onclick: () => { page.period = id; page.sheet = null; render(); }
+        }, label))),
+        nodes),
       page.sheet === 'goals' && popUp('Reading goals', close, goalsForm(close)),
-      page.sheet && page.sheet.book && findBook(page.sheet.book) && bookSheet(findBook(page.sheet.book))
+      sheet
     ];
   }
 
@@ -2339,6 +2544,8 @@
 
   const STARS = [['5', '★★★★★'], ['4', '★★★★'], ['3', '★★★'], ['2', '★★'], ['1', '★'], ['-1', 'Hated it']];
 
+  const SHORT_GENRE = { scifi: 'Sci-fi', mystery: 'Mystery' };
+
   // A pill that opens the phone's own list to choose from.
   function filterPick(name, options, choose) {
     const text = h('span', {});
@@ -2350,7 +2557,8 @@
       select);
     const show = value => {
       select.value = value;
-      text.textContent = (options.find(([v]) => v === value) || ['', name])[1];
+      const chosen = options.find(([v]) => v === value);
+      text.textContent = chosen ? chosen[2] || chosen[1] : name;
       pill.classList.toggle('on', Boolean(value));
     };
     return { pill, show };
@@ -2358,7 +2566,7 @@
 
   // All, or one genre, one author, a number of stars, or any of them together.
   // Each list holds only what is on your shelves.
-  function filterBar(page, redraw) {
+  function filterBar(page, redraw, lens) {
     const kinds = [...Object.keys(GENRES), 'other'].filter(id => state.books.some(b => (b.genre || 'other') === id));
     const authors = [...new Set(state.books.map(b => b.author).filter(Boolean))].sort((a, b) => surname(a).localeCompare(surname(b)) || a.localeCompare(b));
     const given = STARS.filter(([v]) => state.books.some(b => b.status === 'read' && String(b.rating) === v));
@@ -2373,16 +2581,16 @@
     };
     const all = h('button', { type: 'button', class: 'lib-all', onclick: () => set({ genre: '', author: '', stars: '' }) }, 'All');
     const picks = [
-      ['genre', kinds.length > 0 && filterPick('Genre', kinds.map(id => [id, genreName(id)]), value => set({ genre: value }))],
-      ['author', authors.length > 0 && filterPick('Author', authors.map(a => [a, a]), value => set({ author: value }))],
-      ['stars', given.length > 0 && filterPick('Stars', given, value => set({ stars: value }))]
+      ['genre', kinds.length > 0 && filterPick('Genre', kinds.map(id => [id, genreName(id), SHORT_GENRE[id]]), value => set({ genre: value }))],
+      ['author', authors.length > 0 && filterPick('Author', authors.map(a => [a, a, a.trim().split(/\s+/).pop()]), value => set({ author: value }))],
+      ['stars', given.length > 0 && filterPick('Stars', given.map(([v, label]) => [v, label, v === '-1' ? 'Hated' : `★ ${v}`]), value => set({ stars: value }))]
     ].filter(([, pick]) => pick);
     function mark() {
       all.setAttribute('aria-pressed', String(!page.genre && !page.author && !page.stars));
       picks.forEach(([key, pick]) => pick.show(page[key] || ''));
     }
     mark();
-    return h('div', { class: 'lib-filters', role: 'group', 'aria-label': 'Show' }, all, picks.map(([, pick]) => pick.pill));
+    return h('div', { class: 'lib-filters', role: 'group', 'aria-label': 'Show' }, all, picks.map(([, pick]) => pick.pill), lens);
   }
 
   // Comes back to the same spot on a long page.
@@ -2444,13 +2652,15 @@
     add: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
   };
 
+  function switchView(page, next) {
+    Object.assign(page, { view: next, y: 0, out: '', only: '', sheet: null, day: undefined });
+    lastRoute = ''; // start the new view at its top
+    render();
+  }
+
   function islandBar(page, view) {
     const streak = streakOf(readingDays());
-    const go = next => {
-      Object.assign(page, { view: next, y: 0, out: '', only: '', sheet: null, day: undefined });
-      lastRoute = ''; // start the new view at its top
-      render();
-    };
+    const go = next => switchView(page, next);
     const tab = (id, label, ...inside) => h('button', {
       type: 'button', class: `bar-${id}${id === 'stats' && streak.today ? ' lit' : ''}`,
       'aria-current': view === id ? 'page' : null,
@@ -2492,6 +2702,24 @@
     search.addEventListener('focus', () => { page.typing = true; });
     search.addEventListener('blur', () => { page.typing = false; });
 
+    const finding = Boolean(page.searching || page.query);
+    const searchForm = h('form', { class: 'lib-search', role: 'search', hidden: !finding, onsubmit: e => { e.preventDefault(); search.blur(); } }, search);
+    const lens = h('button', {
+      type: 'button', class: 'lib-lens', 'aria-label': 'Search', 'aria-pressed': String(finding),
+      onclick: () => {
+        const opening = searchForm.hidden;
+        page.searching = opening;
+        searchForm.hidden = !opening;
+        lens.setAttribute('aria-pressed', String(opening));
+        // focus straight from the press, so the iPhone brings up its keyboard
+        if (opening) { search.focus(); return; }
+        search.value = '';
+        page.query = '';
+        search.blur();
+        redraw();
+      }
+    }, svg('<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'));
+
     const lib = h('div', { class: 'lib' },
       h('header', { class: 'page-head' },
         // from a single shelf, back leads to all of them
@@ -2504,11 +2732,9 @@
           window.scrollTo(0, 0);
         }),
         h('h1', {}, 'Book Island')),
-      h('form', { class: 'lib-search', role: 'search', onsubmit: e => { e.preventDefault(); search.blur(); } },
-        search,
-        h('button', { type: 'button', class: 'search-go', 'aria-label': 'Search', onclick: () => search.focus() },
-          svg('<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'))),
-      state.books.length > 0 && filterBar(page, redraw),
+      state.books.length > 0 && todayStrip('Open your stats', ARROW, () => { Object.assign(page, { period: 'month', month: undefined }); switchView(page, 'stats'); }),
+      state.books.length > 0 && filterBar(page, redraw, lens),
+      searchForm,
       // only ever seen if the island had been put away
       state.paused[goal.id] && h('button', { class: 'link center', onclick: () => { delete state.paused[goal.id]; save(); render(); } }, 'Bring this island back'),
       body);
