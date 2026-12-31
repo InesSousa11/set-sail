@@ -3648,12 +3648,12 @@
 
   /* ---------- drawing the app ---------- */
 
-  const kitchen = Kitchen.app({ h, svg, state, save, render, push, pop, backButton, keepAwake });
+  const kitchen = Kitchen.app({ h, svg, state, save, render, push, replace, pop, backButton, keepAwake, avatar, popUp, namedIcon, uid: Store.uid });
 
   const TABS = { today: todayTab, map: mapTab, journal: journalTab, me: meTab };
   const PAGES = {
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
-    goal: goalPage, occasion: p => kitchen.occasionPage(p), recipe: p => kitchen.recipePage(p), shopping: p => kitchen.shoppingPage(p), newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
+    goal: goalPage, category: p => kitchen.categoryPage(p), occasion: p => kitchen.occasionPage(p), recipe: p => kitchen.recipePage(p), newrecipe: p => kitchen.newRecipePage(p), shopping: () => kitchen.shoppingPage(), newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
     read: readPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
@@ -3681,6 +3681,8 @@
     if (nav.editing) view.classList.add('editing-home');
     view.replaceChildren(...[content].flat(Infinity).filter(Boolean));
     afterRender.splice(0).forEach(run => run());
+    // the phone's status bar takes the colour of the Cooking app while you are in it
+    document.querySelector('meta[name="theme-color"]').content = view.querySelector('.ck, .ck-sheet') ? '#f4f5f7' : '#f9f2ee';
 
     tabs.hidden = !state.profile || choosing || nav.stack.length > 0;
     tabs.querySelectorAll('button').forEach(b => {

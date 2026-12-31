@@ -27,9 +27,9 @@ the originals in Photos.
   page, and the pages left to read today (press that line to note your page).
 - `homescreen.js`: hold an icon or widget to rename it, turn the reading widget into an icon or back, or
   drag it to a new place. A red badge shows while today's pages are not read.
-- `kitchen.js`: the Cooking app (a goal named Cooking or Cozinha opens it): ideas for occasions with a
-  menu to choose, recipes to cook from, a shopping list and a plan of when to start. Photos and who took
-  them: `art/food/CREDITS.md`.
+- `kitchen.js`: the Cooking app (a goal named Cooking or Cozinha opens it): kinds of food and occasions,
+  a search, favourites, your own recipes with photos, a recipe view to cook from and a shopping list.
+  Photos and who took them: `art/food/CREDITS.md`. Fonts: Urbanist and Libre Caslon Text (`fonts/`).
 - `bookshelf.js`: your shelves (Currently reading, Next up, Finished) with search and filters for genre, author and the stars you gave, a bottom bar (shelves, saved passages, add, log, stats), a reading streak, today's pages against your goal, a calendar painted by pages read with each day's covers, the whole year as one field of squares, what your reading says about you, daily and yearly goals, and a finish date for what you are reading; covers face you, and pressing a book takes it off the shelf. `art/`: the drawings.
 
 Changes pushed to the `main` branch go live within a few minutes.

@@ -11,7 +11,7 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, kitchen: { menus: {}, dinner: '20:00', got: {}, done: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
+    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, kitchen: { recipes: [], favs: {}, list: {}, got: {}, done: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
     sessions: [], facts: [], books: [], passages: [], log: [], marked: {}, goals: { pages: 0, books: 0 }, reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
@@ -68,11 +68,19 @@ const Store = (() => {
       icons: pick(home.icons, Boolean), // widgets you turned into icons
       names: pick(home.names, v => text(v, 20).trim())
     };
-    // the Cooking app: what is on each menu, when you eat, and what you have ticked off
+    // the Cooking app: recipes of your own, favourites, the shopping list and what you have ticked
     const kitchen = isObj(raw.kitchen) ? raw.kitchen : {};
+    const lines = (v, most, long) => (Array.isArray(v) ? v : []).map(s => text(s, long).trim()).filter(Boolean).slice(0, most);
     data.kitchen = {
-      menus: pick(kitchen.menus, menu => (isObj(menu) ? pick(menu, v => text(v, 40)) : null)),
-      dinner: /^([01]\d|2[0-3]):[0-5]\d$/.test(kitchen.dinner) ? kitchen.dinner : '20:00',
+      recipes: list(kitchen.recipes).filter(r => safeKey(text(r.id, 40)) && text(r.name, 80)).map(r => ({
+        id: text(r.id, 40), name: text(r.name, 80),
+        cat: ['breakfast', 'lunch', 'dinner', 'snack', 'smoothies', 'dessert'].includes(r.cat) ? r.cat : 'dinner',
+        occasion: ['newyear', 'birthday', 'sunday', 'friends'].includes(r.occasion) ? r.occasion : '',
+        photo: typeof r.photo === 'string' && r.photo.startsWith('data:image/') ? r.photo : '',
+        ingredients: lines(r.ingredients, 60, 120), steps: lines(r.steps, 40, 600), added: Number(r.added) || Date.now()
+      })),
+      favs: pick(kitchen.favs, Boolean),
+      list: pick(kitchen.list, Boolean),
       got: pick(kitchen.got, Boolean),
       done: pick(kitchen.done, Boolean)
     };

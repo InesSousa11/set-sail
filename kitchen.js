@@ -1,4 +1,6 @@
-/* The Cooking app: ideas for special days, the recipes, what to buy and when to start.
+/* The Cooking app, drawn after the two designs the owner chose: a home with a question, a search,
+   the kinds of food and big photo cards over a dark floating bar; and a recipe with its photo to the
+   edges, the ingredients as round pictures and numbered steps.
    Photos are in art/food; who took each one is in art/food/CREDITS.md. */
 const Kitchen = (() => {
   'use strict';
@@ -7,289 +9,390 @@ const Kitchen = (() => {
   const NAMES = /^(cook|cooking|cozinha|cozinhar|culin[aá]ria)$/i;
   const matches = goal => Boolean(goal && goal.custom && NAMES.test(String(goal.base || goal.name).trim()));
 
-  const VEG = 'Fruit and veg';
-  const MEAT = 'Meat';
-  const COLD = 'Fridge';
-  const CUPBOARD = 'Cupboard';
-  const AISLES = [VEG, MEAT, COLD, CUPBOARD];
-  const need = (name, amount, aisle) => ({ name, amount, aisle });
+  const OLIVE = '#8a9a3b';
+  const MUSTARD = '#e0a23d';
+  const fill = d => `<path d="${d}" fill="currentColor"/>`;
+  const stroke = (d, width = 2) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
 
-  /* Every recipe is for 4. `plan` is when to do what, in minutes from sitting down at the table;
-     `ahead` can be done hours before. */
-  const RECIPES = {
-    hummus: {
-      name: 'Hummus & carrot sticks', photo: 'hummus', kind: 'To start', time: 15, level: 'Easy', note: 'Your pick. Change it to taste.',
-      ingredients: [need('Chickpeas', '1 can (400 g)', CUPBOARD), need('Tahini', '3 tbsp', CUPBOARD), need('Lemons', '1', VEG), need('Garlic', '1 small clove', VEG),
-        need('Olive oil', '2 tbsp, and some on top', CUPBOARD), need('Ground cumin', '½ tsp', CUPBOARD), need('Paprika', 'a pinch', CUPBOARD), need('Carrots', '5', VEG), need('Salt', '½ tsp', CUPBOARD)],
-      steps: ['Drain the chickpeas, keeping a little of their liquid.', 'Blend the tahini with the juice of the lemon for a minute, until pale.', 'Add the garlic, olive oil, cumin and salt, and blend again.',
-        'Add the chickpeas in two goes, blending well. Loosen with 3 or 4 spoons of ice-cold water until creamy.', 'Taste it: more lemon or salt if it needs it.', 'Peel the carrots and cut them into sticks. Keep them in cold water so they stay crisp.',
-        'Serve in a bowl with a swirl of olive oil and a pinch of paprika.'],
-      plan: [[-30, 'Make the hummus and cut the carrot sticks']]
-    },
-    pork: {
-      name: 'Roast pork loin with orange', photo: 'pork', kind: 'Main', time: 100, level: 'Easy', ahead: 'Marinate the pork and leave it in the fridge',
-      ingredients: [need('Pork loin, boneless', '1 kg', MEAT), need('Small potatoes', '800 g', VEG), need('Oranges', '2', VEG), need('Garlic', '4 cloves', VEG), need('White wine', '150 ml', CUPBOARD),
-        need('Olive oil', '3 tbsp', CUPBOARD), need('Honey', '1 tbsp', CUPBOARD), need('Paprika', '1 tsp', CUPBOARD), need('Bay leaves', '2', CUPBOARD), need('Salt', '2 tsp', CUPBOARD), need('Black pepper', 'to taste', CUPBOARD)],
-      steps: ['Mix the crushed garlic, the zest and juice of 1 orange, the wine, olive oil, honey, paprika, bay leaves, salt and pepper.', 'Coat the pork with it and leave it in the fridge for at least 1 hour, or all day.',
-        'Heat the oven to 200°C.', 'Halve the potatoes and toss them with a little oil and salt in a roasting tray. Sit the pork in the middle, pour the marinade over and add slices of the second orange.',
-        'Roast for 20 minutes, then turn down to 180°C for about 45 minutes more, spooning the juices over now and then.', 'It is ready when the middle reaches 65°C, or the juices run clear with no pink liquid.',
-        'Cover it loosely and let it rest for 15 minutes. Slice it and pour the tray juices on top.'],
-      plan: [[-80, 'Oven on, 200°C'], [-65, 'Pork and potatoes into the oven'], [-45, 'Turn down to 180°C and spoon the juices over'], [0, 'Check the pork, then cover it to rest'], [20, 'Slice the pork and serve']]
-    },
-    duck: {
-      name: 'Arroz de pato', photo: 'duck', kind: 'Main', time: 150, level: 'Medium', ahead: 'Cook the duck, shred it and keep the broth',
-      ingredients: [need('Duck legs', '4 (about 1.2 kg)', MEAT), need('Chouriço', '1 (150 g)', MEAT), need('Bacon', '100 g', MEAT), need('Onions', '2', VEG), need('Garlic', '3 cloves', VEG),
-        need('Carrots', '1', VEG), need('Bay leaves', '2', CUPBOARD), need('Long-grain rice', '320 g', CUPBOARD), need('Olive oil', '2 tbsp', CUPBOARD), need('Salt', 'to taste', CUPBOARD), need('Black pepper', 'to taste', CUPBOARD)],
-      steps: ['Put the duck legs, chouriço, bacon, one onion cut in half, the carrot, bay leaves and salt in a pot. Cover with about 1.5 litres of water.', 'Simmer gently for 1 hour 15 minutes, until the duck falls off the bone.',
-        'Lift out the meat. Shred the duck, throwing away skin and bones, slice the chouriço and chop the bacon. Strain the broth and spoon off the fat.', 'Soften the other onion and the garlic in the olive oil. Add the rice and stir for a minute.',
-        'Add 700 ml of hot broth, cover, and cook on low for 12 minutes.', 'In an oven dish, spread half the rice, then all the duck and bacon, then the rest of the rice. Lay the chouriço on top.', 'Bake at 200°C for 20 minutes, until golden and crisp at the edges.'],
-      plan: [[-45, 'Soften the onion and cook the rice in the broth'], [-20, 'Oven on, 200°C, and layer the duck rice'], [0, 'Duck rice into the oven'], [20, 'Serve the duck rice']]
-    },
-    chicken: {
-      name: 'Lemon & garlic roast chicken', photo: 'chicken', kind: 'Main', time: 105, level: 'Easy',
-      ingredients: [need('Whole chicken', '1 (about 1.6 kg)', MEAT), need('Potatoes', '800 g', VEG), need('Lemons', '2', VEG), need('Garlic', '1 head', VEG), need('Onions', '1', VEG),
-        need('Olive oil', '3 tbsp', CUPBOARD), need('Thyme or rosemary', 'a few sprigs', VEG), need('Salt', '2 tsp', CUPBOARD), need('Black pepper', 'to taste', CUPBOARD)],
-      steps: ['Heat the oven to 200°C.', 'Pat the chicken dry (do not wash it). Rub it all over with oil, salt and pepper.', 'Put half a lemon, half the garlic and the herbs inside it.',
-        'Toss the potatoes and onion wedges with oil and salt in a tray. Sit the chicken on top, with the other lemon halves around it.', 'Roast for about 1 hour 20 minutes.',
-        'Check the thickest part of the thigh: 75°C, or juices that run completely clear.', 'Let it rest for 10 minutes, carve, and squeeze the roasted lemon over everything.'],
-      plan: [[-85, 'Oven on, 200°C'], [-70, 'Chicken and potatoes into the oven'], [10, 'Check the chicken is cooked through, then let it rest'], [20, 'Carve and serve']]
-    },
-    risotto: {
-      name: 'Mushroom risotto', photo: 'risotto', kind: 'Main', time: 40, level: 'Medium',
-      ingredients: [need('Risotto rice (arborio)', '320 g', CUPBOARD), need('Mushrooms', '400 g', VEG), need('Onions', '1', VEG), need('Garlic', '2 cloves', VEG), need('Vegetable stock', '1.2 litres', CUPBOARD),
-        need('White wine', '100 ml', CUPBOARD), need('Butter', '40 g', COLD), need('Parmesan', '60 g', COLD), need('Olive oil', '2 tbsp', CUPBOARD), need('Parsley', 'a handful', VEG)],
-      steps: ['Keep the stock hot in a pan.', 'Brown the sliced mushrooms in half the butter and a spoon of oil. Season and set aside.', 'In the same pot, soften the chopped onion and garlic in oil without colouring them.',
-        'Add the rice and stir for 2 minutes until it smells toasty. Pour in the wine and let it disappear.', 'Add the stock a ladle at a time, stirring, waiting for each to be soaked up: about 18 minutes, until tender with a little bite.',
-        'Off the heat, stir in the rest of the butter, the parmesan, the mushrooms and the parsley. Cover for 2 minutes and serve.'],
-      plan: [[-15, 'Brown the mushrooms and heat the stock'], [-2, 'Start the risotto and keep stirring'], [20, 'Butter and parmesan in, then serve']]
-    },
-    mousse: {
-      name: 'Chocolate mousse', photo: 'mousse', kind: 'Sweet', time: 20, level: 'Easy', ahead: 'Make the chocolate mousse, so it has time to set', note: 'It has raw eggs, so use very fresh ones.',
-      ingredients: [need('Dark chocolate', '150 g', CUPBOARD), need('Eggs', '4', COLD), need('Sugar', '30 g', CUPBOARD), need('Butter', '20 g', COLD), need('Salt', 'a pinch', CUPBOARD)],
-      steps: ['Melt the chocolate with the butter over a pan of barely simmering water. Let it cool until just warm.', 'Separate the eggs. Stir the yolks into the chocolate one at a time.',
-        'Whisk the whites with the salt to soft peaks, add the sugar and whisk until firm and glossy.', 'Fold the whites into the chocolate in three goes, gently, to keep the air in.', 'Spoon into 4 glasses and chill for at least 2 hours.'],
-      plan: []
-    },
-    creme: {
-      name: 'Leite creme', photo: 'creme', kind: 'Sweet', time: 25, level: 'Medium', ahead: 'Make the leite creme and chill it',
-      ingredients: [need('Milk', '500 ml', COLD), need('Eggs', '4 yolks', COLD), need('Sugar', '100 g, and some to burn', CUPBOARD), need('Cornflour', '30 g', CUPBOARD), need('Lemons', 'a strip of peel', VEG), need('Cinnamon stick', '1', CUPBOARD)],
-      steps: ['Warm the milk with the lemon peel and cinnamon stick. Turn it off and leave it for 10 minutes.', 'Whisk the yolks with the sugar and cornflour until smooth.', 'Pour in the warm milk little by little, whisking.',
-        'Put it back on a low heat and stir all the time until thick. Do not let it boil hard.', 'Take out the peel and cinnamon and pour into dishes. Let it cool, then chill.', 'Just before serving, sprinkle sugar on top and burn it with a hot iron, a torch or a very hot grill.'],
-      plan: [[60, 'Burn the sugar on the leite creme']]
-    }
-  };
-
-  const CREDITS = {
-    hummus: 'Paul Goyette, CC BY-SA 2.0', pork: 'saragoldsmith, CC BY 2.0', duck: 'rvacapinta, CC BY 2.0', chicken: 'Girl Interrupted Eating, CC BY 2.0',
-    risotto: 'SaucyGlo, CC BY 2.0', mousse: 'jules:stonesoup, CC BY 2.0', creme: 'Lindsey40186, CC BY-SA 4.0'
-  };
-
-  // Something brought to the table that needs no cooking.
-  const BROUGHT = { seafood: { name: 'Shrimp & crab sauce', photo: 'shrimp', plan: [[-10, 'Put out the shrimp and crab sauce']] } };
+  // the kinds of food, in the order of the design; `more` shows them all
+  const KINDS = [
+    ['breakfast', 'Breakfast', OLIVE, fill('M3 13h18a9 6 0 0 1-9 6a9 6 0 0 1-9-6zM6 20h12v1.500H6z') + stroke('M8 3c-1.500 2 1.500 3 0 6M12 3c-1.500 2 1.500 3 0 6M16 3c-1.500 2 1.500 3 0 6', 1.800)],
+    ['lunch', 'Lunch', MUSTARD, fill('M3.500 10c0-4 4-6 8.500-6s8.500 2 8.500 6zM3.500 17h17c0 2-1.500 3-3 3h-11c-1.500 0-3-1-3-3z') + stroke('M3.500 13.500c2-1.500 4 1.500 6 0s4 1.500 6 0s3.500.8 5 0', 2.200)],
+    ['dinner', 'Dinner', OLIVE, fill('M4 17a8.500 8 0 0 1 17 0zM3 18.500h19v2H3zM11.500 6.500h2V9h-2z') + fill('M7.500 2.500a3.500 3.500 0 1 0 2.800 5.600a3.800 3.800 0 0 1-2.800-5.600z')],
+    ['snack', 'Snack', MUSTARD, stroke('M3 21L21 3', 1.800) + '<g fill="currentColor"><rect x="5.200" y="12.800" width="6" height="6" rx="2" transform="rotate(45 8.200 15.800)"/><rect x="9.800" y="8.200" width="6" height="6" rx="3" transform="rotate(45 12.800 11.200)"/><rect x="14.400" y="3.600" width="6" height="6" rx="2" transform="rotate(45 17.400 6.600)"/></g>'],
+    ['occasions', 'Occasions', MUSTARD, fill('M3 21l4.500-12l7.500 7.500z') + stroke('M13 8c0-2 2-2 2-4M17 12c2 0 2-2 4-2M15.500 9.500l2-2', 1.800) + '<g fill="currentColor"><circle cx="19.500" cy="5" r="1.400"/><circle cx="20" cy="15.500" r="1.200"/><circle cx="9.500" cy="4.500" r="1.200"/></g>'],
+    ['smoothies', 'Smoothies', OLIVE, fill('M5.500 8h13l-1.600 12.200a1.500 1.500 0 0 1-1.500 1.300H8.600a1.500 1.500 0 0 1-1.500-1.300zM4.500 5.500h15V7h-15z') + stroke('M12 5.500l1.500-3.500h3', 1.800) + '<path d="M7 12h10v4H7z" fill="#fff"/>'],
+    ['dessert', 'Dessert', MUSTARD, fill('M4 12c-.5-3 1.800-4 3.500-3.500C8 6 9.800 4.800 12 4.800S16 6 16.500 8.500c1.700-.5 4 .5 3.500 3.500zM5 13.500h14L17.300 21H6.700z') + '<circle cx="12" cy="3.200" r="1.600" fill="currentColor"/>'],
+    ['more', 'More', '#0f2418', fill('M5 5h5.500v5.500H5zM13.500 5H19v5.500h-5.500zM5 13.500h5.500V19H5zM13.500 13.500H19V19h-5.500z')]
+  ];
+  const kindName = id => (KINDS.find(k => k[0] === id) || ['', ''])[1];
+  const COOKED = ['breakfast', 'lunch', 'dinner', 'snack', 'smoothies', 'dessert']; // what a recipe can be
 
   const OCCASIONS = [
-    {
-      id: 'newyear', name: 'New Year', photo: 'newyear', line: 'Dinner for 4', starters: ['seafood', 'hummus'], best: 'pork', raisins: true,
-      mains: [['pork', 'Light orange and garlic after the seafood, and the oven does the work. Pork is a New Year good-luck food.'], ['duck', 'The most festive: a Portuguese classic. Do the duck in the morning.'],
-        ['chicken', 'The simplest and safest: one tray in the oven.'], ['risotto', 'No meat, creamy and cosy. Someone has to stir for 20 minutes.']],
-      sweets: ['mousse', 'creme']
-    },
-    { id: 'sunday', name: 'Sunday lunch', photo: 'chicken', line: 'Slow and easy, for the family', starters: ['hummus'], best: 'chicken', mains: [['chicken', 'The one everybody likes.'], ['duck', 'For a Sunday with time to spare.'], ['pork', 'Fills the house with orange and garlic.']], sweets: ['creme', 'mousse'] },
-    { id: 'friends', name: 'Friends over', photo: 'risotto', line: 'Easy to share', starters: ['hummus'], best: 'risotto', mains: [['risotto', 'Creamy, and everyone can take a turn stirring.'], ['pork', 'Little work once it is in the oven.']], sweets: ['mousse'] },
-    { id: 'birthday', name: 'Birthday', photo: 'mousse', line: 'Something special for someone', starters: ['hummus'], best: 'duck', mains: [['duck', 'A feast that says you took the time.'], ['risotto', 'Warm and generous.']], sweets: ['mousse', 'creme'] }
+    { id: 'newyear', name: 'New Year', photo: 'newyear', brought: ['Shrimp & crab sauce', 'shrimp'] },
+    { id: 'birthday', name: 'Birthday' },
+    { id: 'sunday', name: 'Sunday lunch' },
+    { id: 'friends', name: 'Friends over' }
   ];
 
-  const duration = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
-  const slug = text => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  const clock = minutes => `${String(Math.floor(((minutes % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((minutes % 60) + 60) % 60).padStart(2, '0')}`;
+  // The recipes that come with the app. The rest you choose, or add yourself.
+  const BUILT_IN = [{
+    id: 'hummus', name: 'Hummus & carrot sticks', cat: 'snack', occasion: 'newyear', by: 'Your pick', photo: 'art/food/hummus.jpg', tall: 'art/food/hummus-tall.jpg',
+    ingredients: [['Chickpeas', '1 can', 'chickpeas'], ['Tahini', '3 tbsp', 'tahini'], ['Lemon', '1', 'lemon'], ['Garlic', '1 clove', 'garlic'], ['Olive oil', '2 tbsp', 'oil'],
+      ['Cumin', '½ tsp', 'cumin'], ['Paprika', 'a pinch', 'paprika'], ['Carrots', '5', 'carrot'], ['Salt', '½ tsp', 'salt']],
+    steps: ['Drain the chickpeas, keeping a little of their liquid.', 'Blend the tahini with the juice of the lemon for a minute, until pale.', 'Add the garlic, olive oil, cumin and salt, and blend again.',
+      'Add the chickpeas in two goes, blending well. Loosen with 3 or 4 spoons of ice-cold water until creamy.', 'Taste it: more lemon or salt if it needs it.', 'Peel the carrots and cut them into sticks. Keep them in cold water so they stay crisp.',
+      'Serve in a bowl with a swirl of olive oil and a pinch of paprika.'],
+    credit: 'Photo: Paul Goyette, CC BY-SA 2.0, cropped'
+  }];
+
+  // "200 g flour" is 200 g of flour
+  const AMOUNT = /^((?:a pinch of|a handful of|half an?|[\d½¼¾⅓⅔.,/-]+)\s*(?:(?:g|kg|ml|cl|l|tbsp|tsp|cups?|cloves?|cans?|pinch|slices?|spoons?)\b\s*)?(?:of\s+)?)(.+)$/i;
+  const parts = line => {
+    const found = AMOUNT.exec(line.trim());
+    return found ? { amount: found[1].replace(/\s+of\s*$/i, '').trim(), name: found[2].trim() } : { amount: '', name: line.trim() };
+  };
+
+  // The picture for an ingredient you typed: one of the photos when there is one, else a drawing
+  // of that food, else its first letter. Never a guess that could be something else.
+  const PHOTOS = new Map(Object.entries({
+    'olive oil': 'oil', oil: 'oil', chickpea: 'chickpeas', tahini: 'tahini', lemon: 'lemon', garlic: 'garlic',
+    cumin: 'cumin', paprika: 'paprika', carrot: 'carrot', salt: 'salt'
+  }));
+  const DRAWN = new Map(Object.entries({
+    egg: 'egg', milk: 'glass of milk', cheese: 'cheese wedge', parmesan: 'cheese wedge', mozzarella: 'cheese wedge',
+    flour: 'sheaf of rice', bread: 'bread', rice: 'cooked rice', pasta: 'spaghetti', spaghetti: 'spaghetti',
+    chicken: 'poultry leg', turkey: 'poultry leg', duck: 'poultry leg', pork: 'cut of meat', beef: 'cut of meat',
+    meat: 'cut of meat', steak: 'cut of meat', bacon: 'bacon', fish: 'fish', salmon: 'fish', cod: 'fish', tuna: 'fish',
+    shrimp: 'shrimp', prawn: 'shrimp', crab: 'crab', tomato: 'tomato', onion: 'onion', potato: 'potato',
+    mushroom: 'brown mushroom', 'bell pepper': 'bell pepper', 'red pepper': 'bell pepper', chilli: 'hot pepper',
+    chili: 'hot pepper', avocado: 'avocado', cucumber: 'cucumber', broccoli: 'broccoli', lettuce: 'leafy green',
+    spinach: 'leafy green', parsley: 'herb', basil: 'herb', coriander: 'herb', mint: 'herb', ginger: 'ginger root',
+    bean: 'beans', pea: 'pea pod', corn: 'ear of corn', olive: 'olive', banana: 'banana', apple: 'red apple',
+    strawberry: 'strawberry', orange: 'tangerine', lime: 'lime', coconut: 'coconut', peach: 'peach', pear: 'pear',
+    grape: 'grapes', pineapple: 'pineapple', mango: 'mango', peanut: 'peanuts', chocolate: 'chocolate bar',
+    honey: 'honey pot', water: 'droplet', wine: 'wine glass'
+  }));
+
+  function pictureFor(name) {
+    const words = name.toLowerCase().match(/\p{L}+/gu) || [];
+    // the last word says what a thing is ("coconut milk" is milk), so it is looked at first
+    for (let end = words.length; end > 0; end--) {
+      const last = words[end - 1];
+      for (const one of [last, last.replace(/ies$/, 'y'), last.replace(/es$/, ''), last.replace(/s$/, '')]) {
+        for (const key of [end > 1 ? `${words[end - 2]} ${one}` : '', one]) {
+          if (PHOTOS.has(key)) return { photo: PHOTOS.get(key) };
+          if (DRAWN.has(key)) return { drawn: DRAWN.get(key) };
+        }
+      }
+    }
+    return {};
+  }
+
+  const nearNewYear = now => (now.getMonth() === 11 && now.getDate() >= 27) || (now.getMonth() === 0 && now.getDate() === 1);
 
   // `kit` is what the rest of the app lends: its helpers and your saved data.
   function app(kit) {
-    const { h, svg, state, save, render, push, pop, backButton, keepAwake } = kit;
+    const { h, svg, state, save, render, push, replace, pop, backButton, keepAwake, avatar, popUp, namedIcon, uid } = kit;
 
-    const occasion = id => OCCASIONS.find(o => o.id === id) || OCCASIONS[0];
-    const menuOf = id => state.kitchen.menus[id] || {};
-    const photo = (name, className) => h('img', { class: className, src: `art/food/${name}.jpg`, alt: '' });
-    const chosenList = o => [...o.starters, menuOf(o.id).main, menuOf(o.id).sweet].filter(Boolean);
+    const mine = () => [...state.kitchen.recipes].sort((a, b) => b.added - a.added);
+    const all = () => [...mine(), ...BUILT_IN];
+    const find = id => all().find(r => r.id === id);
+    const icon = (markup, className = 'ck-icon') => svg(markup, '0 0 24 24', className);
+    const ingredientsOf = recipe => (recipe.by ? recipe.ingredients.map(([name, amount, picture]) => ({ name, amount, picture })) : recipe.ingredients.map(parts));
 
-    function choose(occasionId, course, id) {
-      const menu = { ...menuOf(occasionId) };
-      if (menu[course] === id) delete menu[course];
-      else menu[course] = id;
-      state.kitchen.menus[occasionId] = menu;
+    function toggle(where, key) {
+      if (where[key]) delete where[key];
+      else where[key] = true;
       save();
       render();
     }
 
-    const top = (title, extra) => h('header', { class: 'page-head' }, backButton(), h('h1', {}, title), extra);
-
-    function tick(where, key, ...content) {
-      const on = Boolean(where[key]);
+    const heart = (recipe, className) => {
+      const on = Boolean(state.kitchen.favs[recipe.id]);
       return h('button', {
-        type: 'button', class: `cook-tick${on ? ' on' : ''}`, 'aria-pressed': String(on),
-        onclick: () => { if (where[key]) delete where[key]; else where[key] = true; save(); render(); }
-      }, h('i', { 'aria-hidden': 'true' }, on && '✓'), h('span', {}, content));
-    }
-
-    /* ---- the first page: ideas, recipes, shopping ---- */
-
-    function menuLine(o) {
-      const main = menuOf(o.id).main;
-      return main ? RECIPES[main].name : 'Main course: still to choose';
-    }
-
-    function ideas(goal) {
-      const [first, ...others] = OCCASIONS;
-      return [
-        h('button', { type: 'button', class: 'cook-hero', onclick: () => push({ name: 'occasion', id: first.id }) },
-          photo(first.photo, 'cook-hero-photo'),
-          h('span', { class: 'cook-hero-words' }, h('b', {}, first.name), h('span', {}, first.line), h('em', {}, menuLine(first)))),
-        h('h2', { class: 'cook-title' }, 'Other occasions'),
-        h('div', { class: 'cook-grid three' }, others.map(o => h('button', { type: 'button', class: 'cook-card', onclick: () => push({ name: 'occasion', id: o.id }) },
-          photo(o.photo, 'cook-card-photo'), h('b', {}, o.name)))),
-        // what was on this goal's board before it became an app is still there
-        h('button', { type: 'button', class: 'link center', onclick: () => push({ name: 'goal', id: goal.id, board: true }) }, 'My cooking notes and videos')
-      ];
-    }
-
-    const recipeCard = id => h('button', { type: 'button', class: 'cook-card', onclick: () => push({ name: 'recipe', id }) },
-      photo(RECIPES[id].photo, 'cook-card-photo'), h('b', {}, RECIPES[id].name), h('span', {}, `${RECIPES[id].kind} · ${duration(RECIPES[id].time)}`));
-
-    const recipes = () => h('div', { class: 'cook-grid' }, Object.keys(RECIPES).map(recipeCard));
-
-    // The ingredients of everything chosen for an occasion, the same thing on one line.
-    function shopping(o) {
-      const all = new Map();
-      chosenList(o).filter(id => RECIPES[id]).forEach(id => RECIPES[id].ingredients.forEach(item => {
-        const entry = all.get(item.name) || { ...item, amounts: [] };
-        entry.amounts.push(item.amount);
-        all.set(item.name, entry);
-      }));
-      if (o.raisins) all.set('Raisins', { ...need('Raisins', '', CUPBOARD), amounts: ['48, twelve each'] });
-      const got = [...all.keys()].filter(name => state.kitchen.got[`${o.id}-${slug(name)}`]).length;
-      return [
-        h('p', { class: 'soft cook-sub' }, `For ${o.name}: ${got} of ${all.size} in the basket`),
-        !menuOf(o.id).main && h('button', { type: 'button', class: 'cook-hint', onclick: () => push({ name: 'occasion', id: o.id }) }, 'Choose a main course to add what it needs ›'),
-        AISLES.map(aisle => {
-          const items = [...all.values()].filter(item => item.aisle === aisle);
-          return items.length > 0 && h('section', { class: 'cook-box' }, h('h2', {}, aisle),
-            items.map(item => tick(state.kitchen.got, `${o.id}-${slug(item.name)}`, h('b', {}, item.name), h('small', {}, item.amounts.join(' + ')))));
-        })
-      ];
-    }
-
-    const BAR = {
-      ideas: '<path d="M10 2.500c.9 4.800 2.7 6.600 7.500 7.500c-4.800.9-6.600 2.700-7.500 7.500c-.9-4.800-2.700-6.600-7.500-7.500c4.800-.9 6.600-2.700 7.500-7.500zM18 14c.45 2.300 1.3 3.150 3.600 3.600c-2.300.45-3.150 1.300-3.600 3.600c-.45-2.300-1.3-3.150-3.600-3.600c2.300-.45 3.150-1.300 3.600-3.600z" fill="currentColor"/>',
-      recipes: '<path d="M2.500 5c3.3-1.3 6.400-.9 8.700 1v14c-2.3-1.6-5.4-2-8.700-.9zM21.500 5c-3.300-1.3-6.400-.9-8.700 1v14c2.3-1.6 5.4-2 8.700-.9z" fill="currentColor"/>',
-      shopping: '<path d="M3 9h18l-1.800 9.500a2 2 0 0 1-2 1.500H6.800a2 2 0 0 1-2-1.500z" fill="currentColor"/><path d="M7.500 9l3-5.500M16.500 9l-3-5.500" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+        type: 'button', class: `ck-heart ${className || ''}${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': on ? 'Remove from favourites' : 'Add to favourites',
+        onclick: () => toggle(state.kitchen.favs, recipe.id)
+      }, icon('<path d="M12 20.500C6.500 16.700 3 13.400 3 9.400C3 6.600 5.100 4.500 7.700 4.500c1.800 0 3.400 1 4.300 2.500c.9-1.500 2.500-2.500 4.300-2.500c2.600 0 4.700 2.100 4.700 4.900c0 4-3.500 7.300-9 11.100z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'));
     };
 
-    function bar(page, view) {
-      return h('nav', { class: 'island-bar', 'aria-label': 'Cooking' }, [['ideas', 'Ideas'], ['recipes', 'Recipes'], ['shopping', 'Shopping']].map(([id, label]) => h('button', {
-        type: 'button', 'aria-current': view === id ? 'page' : null,
-        onclick: () => { page.view = id; page.top = true; render(); }
-      }, svg(BAR[id]), h('span', {}, label))));
+    // The picture of a recipe, or a calm square with the drawing of its kind.
+    function picture(recipe, className, tall) {
+      const src = (tall && recipe.tall) || recipe.photo;
+      if (src) return h('img', { class: className, src, alt: '' });
+      const [, , colour, markup] = KINDS.find(k => k[0] === recipe.cat) || KINDS[2];
+      return h('span', { class: `${className} ck-nophoto`, style: `color:${colour}` }, icon(markup, 'ck-nophoto-icon'));
+    }
+
+    // what goes in an ingredient's round
+    function round(item) {
+      const found = item.picture ? { photo: item.picture } : pictureFor(item.name);
+      if (found.photo) return h('img', { src: `art/food/ing/${found.photo}.jpg`, alt: '' });
+      if (found.drawn) return namedIcon(found.drawn, 'ck-emoji');
+      return h('em', { 'aria-hidden': 'true' }, item.name.charAt(0).toUpperCase());
+    }
+
+    const card = (recipe, big) => h('article', { class: `ck-card${big ? ' big' : ''}` },
+      h('button', { type: 'button', class: 'ck-card-open', 'aria-label': recipe.name, onclick: () => push({ name: 'recipe', id: recipe.id }) },
+        picture(recipe, 'ck-card-photo', big),
+        h('span', { class: 'ck-card-words' }, h('b', {}, recipe.name), h('small', {}, recipe.by || 'Recipe by you'))),
+      heart(recipe));
+
+    const addCard = (words, extra, big) => h('button', { type: 'button', class: `ck-add-card${big ? ' big' : ''}`, onclick: () => push({ name: 'newrecipe', ...extra }) },
+      h('i', { 'aria-hidden': 'true' }, '+'), h('b', {}, words));
+
+    const grid = (recipes, extra) => h('div', { class: 'ck-grid' }, recipes.map(r => card(r)), addCard('Add a recipe', extra));
+
+    const title = (words, extra) => h('header', { class: 'ck-head' }, backButton(), h('h1', {}, words), extra);
+
+    /* ---- the home: what are we cooking? ---- */
+
+    function kinds() {
+      return h('div', { class: 'ck-kinds' }, KINDS.map(([id, label, colour, markup]) => h('button', {
+        type: 'button', class: `ck-kind${id === 'more' ? ' more' : ''}`,
+        onclick: () => push({ name: 'category', id })
+      }, h('span', { style: `color:${colour}` }, icon(markup)), h('b', {}, label))));
+    }
+
+    function homeView(page) {
+      const body = h('div', { class: 'ck-body' });
+      const draw = () => {
+        const query = Store.slug(page.query || '');
+        if (query) {
+          const found = all().filter(r => Store.slug(`${r.name} ${ingredientsOf(r).map(i => i.name).join(' ')}`).includes(query));
+          body.replaceChildren(found.length ? h('div', { class: 'ck-grid' }, found.map(r => card(r))) : h('p', { class: 'ck-empty' }, 'No recipe with that yet.'));
+          return;
+        }
+        body.replaceChildren(kinds(), h('h2', { class: 'ck-section' }, 'Your Recipes'),
+          h('div', { class: 'ck-row' }, all().map(r => card(r, true)), addCard('Add a recipe', {}, true)));
+      };
+      const search = h('input', { type: 'search', placeholder: 'Search here', 'aria-label': 'Search recipes', enterkeyhint: 'search' });
+      search.value = page.query || '';
+      search.addEventListener('input', () => { page.query = search.value; draw(); });
+      draw();
+      return [
+        h('header', { class: 'ck-top' },
+          backButton('Back to Set Sail'),
+          h('span', { class: 'ck-avatar' }, avatar()),
+          h('b', { class: 'ck-who' }, state.profile.name),
+          h('button', { type: 'button', class: 'ck-round ck-bell', 'aria-label': 'Coming up', onclick: () => { page.sheet = 'bell'; render(); } },
+            icon(stroke('M6 17v-6a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21a2.200 2.200 0 0 0 4 0', 1.900)), nearNewYear(new Date()) && h('em', {}))),
+        h('h1', { class: 'ck-question' }, 'What’s cooking today?'),
+        h('label', { class: 'ck-search' }, icon(stroke('M11 4.500a6.500 6.500 0 1 0 0 13a6.500 6.500 0 0 0 0-13zM16 16l4 4', 2)), search),
+        body
+      ];
+    }
+
+    function bell(page) {
+      const close = () => { page.sheet = null; render(); };
+      return popUp('Coming up', close, nearNewYear(new Date())
+        ? [h('p', {}, 'New Year’s dinner is nearly here.'), h('button', { type: 'button', class: 'ck-button', onclick: () => { page.sheet = null; push({ name: 'occasion', id: 'newyear' }); } }, 'See the menu')]
+        : h('p', { class: 'ck-empty' }, 'Nothing coming up.'));
+    }
+
+    /* ---- the other places the bar leads to ---- */
+
+    function favourites() {
+      const loved = all().filter(r => state.kitchen.favs[r.id]);
+      return [h('h1', { class: 'ck-question' }, 'Favourites'),
+        loved.length ? h('div', { class: 'ck-grid' }, loved.map(r => card(r))) : h('p', { class: 'ck-empty' }, 'Press the heart on a recipe to keep it here.')];
+    }
+
+    function everything() {
+      return [h('h1', { class: 'ck-question' }, 'All recipes'),
+        COOKED.map(id => {
+          const some = all().filter(r => r.cat === id);
+          return some.length > 0 && [h('h2', { class: 'ck-section' }, kindName(id)), h('div', { class: 'ck-grid' }, some.map(r => card(r)))];
+        }),
+        addCard('Add a recipe', {})];
+    }
+
+    function me(goal) {
+      const waiting = Object.keys(state.kitchen.list).filter(find).length;
+      const row = (words, small, go) => h('button', { type: 'button', class: 'ck-line', onclick: go }, h('span', {}, h('b', {}, words), h('small', {}, small)), h('i', { 'aria-hidden': 'true' }, '›'));
+      return [h('h1', { class: 'ck-question' }, 'My kitchen'),
+        row('Shopping list', waiting ? `${waiting} ${waiting === 1 ? 'recipe' : 'recipes'} on it` : 'Empty', () => push({ name: 'shopping' })),
+        // what was on this goal's board before it became an app is still there
+        row('Cooking notes and videos', 'Your tries and what you want to learn', () => push({ name: 'goal', id: goal.id, board: true }))];
+    }
+
+    const NAV = [
+      ['home', 'Home', stroke('M4 10.500L12 4l8 6.500V19a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19zM12 16.500v1.500', 1.900)],
+      ['favs', 'Favourites', stroke('M12 20C7 16.500 3.800 13.500 3.800 9.600c0-2.500 1.900-4.400 4.300-4.400c1.700 0 3.100.9 3.900 2.300c.8-1.400 2.200-2.300 3.900-2.300c2.400 0 4.300 1.900 4.300 4.400c0 3.900-3.200 6.900-8.200 10.400z', 1.900)],
+      ['add', 'Add a recipe', stroke('M5.500 4h13A1.500 1.500 0 0 1 20 5.500v13a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18.500v-13A1.500 1.500 0 0 1 5.500 4zM12 8.500v7M8.500 12h7', 1.900)],
+      ['all', 'All recipes', stroke('M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z', 1.900)],
+      ['me', 'My kitchen', stroke('M12 4.500a3.800 3.800 0 1 0 0 7.600a3.800 3.800 0 0 0 0-7.600zM5 20c0-3.500 3-5.500 7-5.500s7 2 7 5.500', 1.900)]
+    ];
+
+    function nav(page, view) {
+      return h('nav', { class: 'ck-nav', 'aria-label': 'Cooking' }, NAV.map(([id, label, markup]) => h('button', {
+        type: 'button', 'aria-label': label, 'aria-current': view === id ? 'page' : null,
+        onclick: () => {
+          if (id === 'add') { push({ name: 'newrecipe' }); return; }
+          Object.assign(page, { view: id, query: '', top: true, sheet: null });
+          render();
+        }
+      }, icon(markup))));
     }
 
     function home(goal, page) {
-      const view = page.view || 'ideas';
+      const view = page.view || 'home';
       if (page.top) { page.top = false; requestAnimationFrame(() => window.scrollTo(0, 0)); }
-      return [
-        h('div', { class: 'lib cook' }, top(goal.name),
-          view === 'recipes' ? recipes() : view === 'shopping' ? shopping(OCCASIONS[0]) : ideas(goal)),
-        bar(page, view)
-      ];
+      const inside = view === 'favs' ? favourites() : view === 'all' ? everything() : view === 'me' ? me(goal) : homeView(page);
+      return [h('div', { class: 'ck ck-main' }, inside), page.sheet === 'bell' && bell(page), nav(page, view)];
     }
 
-    /* ---- one occasion: the menu, and when to do what ---- */
+    /* ---- a kind of food, or an occasion ---- */
 
-    function plan(o) {
-      const menu = menuOf(o.id);
-      const [hours, minutes] = state.kitchen.dinner.split(':').map(Number);
-      const sit = hours * 60 + minutes;
-      const dishes = chosenList(o).map(id => RECIPES[id] || BROUGHT[id]);
-      const ahead = dishes.filter(d => d.ahead).map(d => d.ahead);
-      const times = dishes.flatMap(d => d.plan).concat([[0, 'Sit down to the starters']]).sort((a, b) => a[0] - b[0]);
-      const move = by => { state.kitchen.dinner = clock(sit + by); save(); render(); };
-      return h('section', { class: 'cook-box cook-plan' },
-        h('h2', {}, 'The plan'),
-        h('div', { class: 'cook-when' }, h('span', {}, 'Sit down at'),
-          h('button', { type: 'button', 'aria-label': 'Half an hour earlier', onclick: () => move(-30) }, '−'),
-          h('b', {}, state.kitchen.dinner),
-          h('button', { type: 'button', 'aria-label': 'Half an hour later', onclick: () => move(30) }, '+')),
-        !menu.main && h('p', { class: 'soft small' }, 'Choose a main course and its times appear here.'),
-        ahead.length > 0 && [h('h3', {}, 'Earlier in the day'), ahead.map(text => h('p', { class: 'cook-step-line' }, h('span', {}, text)))],
-        h('h3', {}, 'Around dinner'),
-        times.map(([offset, text]) => h('p', { class: 'cook-step-line' }, h('b', {}, clock(sit + offset)), h('span', {}, text))),
-        o.raisins && h('p', { class: 'cook-step-line' }, h('b', {}, '00:00'), h('span', {}, 'Twelve raisins, a wish with each')));
+    function categoryPage(page) {
+      if (page.id === 'more') return [h('div', { class: 'ck' }, title('All recipes'), everything().slice(1))];
+      if (page.id === 'occasions') {
+        return [h('div', { class: 'ck' }, title('Occasions'), OCCASIONS.map(o => h('button', {
+          type: 'button', class: 'ck-occasion', onclick: () => push({ name: 'occasion', id: o.id })
+        }, o.photo ? h('img', { src: `art/food/${o.photo}.jpg`, alt: '' }) : null, h('b', {}, o.name))))];
+      }
+      const some = all().filter(r => r.cat === page.id);
+      return [h('div', { class: 'ck' }, title(kindName(page.id)),
+        !some.length && h('p', { class: 'ck-empty' }, 'Nothing here yet. We will choose some together.'),
+        grid(some, { cat: page.id }))];
     }
 
     function occasionPage(page) {
-      const o = occasion(page.id);
-      const menu = menuOf(o.id);
-      const starter = id => {
-        const brought = BROUGHT[id];
-        const dish = brought || RECIPES[id];
-        return h(brought ? 'div' : 'button', { type: brought ? null : 'button', class: 'cook-row', onclick: brought ? null : () => push({ name: 'recipe', id }) },
-          photo(dish.photo, 'cook-row-photo'),
-          h('span', {}, h('b', {}, dish.name), h('small', {}, brought ? 'Already sorted: nothing to cook' : `To cook · ${duration(dish.time)}`)),
-          brought ? h('em', {}, '✓') : h('i', { 'aria-hidden': 'true' }, '›'));
-      };
-      const option = (course, id, why) => {
-        const dish = RECIPES[id];
-        const on = menu[course] === id;
-        return h('article', { class: `cook-option${on ? ' on' : ''}` },
-          h('button', { type: 'button', class: 'cook-option-open', onclick: () => push({ name: 'recipe', id }) },
-            photo(dish.photo, 'cook-option-photo'),
-            id === o.best && h('em', {}, 'My pick'),
-            h('span', {}, h('b', {}, dish.name), h('small', {}, `${duration(dish.time)} · ${dish.level}`), why && h('span', {}, why))),
-          h('button', { type: 'button', class: 'cook-choose', 'aria-pressed': String(on), onclick: () => choose(o.id, course, id) }, on ? '✓ On the menu' : 'Choose'));
-      };
-      return [h('div', { class: 'lib cook' },
-        top(o.name),
-        h('p', { class: 'soft cook-sub' }, o.line),
-        h('h2', { class: 'cook-title' }, 'To start'),
-        o.starters.map(starter),
-        h('h2', { class: 'cook-title' }, menu.main ? 'Main course' : 'Choose a main course'),
-        o.mains.map(([id, why]) => option('main', id, why)),
-        h('h2', { class: 'cook-title' }, 'Something sweet, if you like'),
-        o.sweets.map(id => option('sweet', id)),
-        o.raisins && h('section', { class: 'cook-box cook-raisins' }, photo('raisins', 'cook-row-photo'),
-          h('span', {}, h('b', {}, 'At midnight'), h('small', {}, 'Twelve raisins each, one wish with every chime.'))),
-        plan(o),
-        h('button', { type: 'button', class: 'cta', onclick: () => push({ name: 'shopping', id: o.id }) }, 'Shopping list'))];
+      const o = OCCASIONS.find(x => x.id === page.id) || OCCASIONS[0];
+      const some = all().filter(r => r.occasion === o.id);
+      return [h('div', { class: 'ck' }, title(o.name),
+        o.brought && h('div', { class: 'ck-line' }, h('img', { src: `art/food/${o.brought[1]}.jpg`, alt: '' }),
+          h('span', {}, h('b', {}, o.brought[0]), h('small', {}, 'Already sorted')), h('i', { 'aria-hidden': 'true' }, '✓')),
+        !some.length && h('p', { class: 'ck-empty' }, 'No recipes for this yet.'),
+        grid(some, { occasion: o.id }))];
     }
 
-    function shoppingPage(page) {
-      const o = occasion(page.id);
-      return [h('div', { class: 'lib cook' }, top('Shopping list'), shopping(o))];
-    }
-
-    /* ---- one recipe, to cook from ---- */
+    /* ---- a recipe ---- */
 
     function recipePage(page) {
-      const recipe = RECIPES[page.id];
+      const recipe = find(page.id);
       if (!recipe) { pop(); return []; }
       keepAwake(); // the screen stays on while you cook
+      const listed = Boolean(state.kitchen.list[recipe.id]);
       const done = state.kitchen.done;
-      const ticked = Object.keys(done).some(key => key.startsWith(`${page.id}-`));
-      return [h('div', { class: 'lib cook' },
-        top(recipe.kind),
-        photo(recipe.photo, 'cook-photo'),
-        h('h2', { class: 'cook-name' }, recipe.name),
-        h('p', { class: 'cook-chips' }, h('span', {}, 'For 4'), h('span', {}, duration(recipe.time)), h('span', {}, recipe.level)),
-        recipe.note && h('p', { class: 'soft cook-sub' }, recipe.note),
-        h('section', { class: 'cook-box' }, h('h2', {}, 'Ingredients'),
-          recipe.ingredients.map((item, n) => tick(done, `${page.id}-i${n}`, h('b', {}, item.name), h('small', {}, item.amount)))),
-        h('section', { class: 'cook-box cook-steps' }, h('h2', {}, 'Steps'),
-          recipe.steps.map((step, n) => tick(done, `${page.id}-s${n}`, h('b', {}, `Step ${n + 1}`), h('span', {}, step)))),
-        ticked && h('button', { type: 'button', class: 'link center', onclick: () => { Object.keys(done).filter(k => k.startsWith(`${page.id}-`)).forEach(k => delete done[k]); save(); render(); } }, 'Clear my ticks'),
-        h('p', { class: 'soft small center-text' }, 'The screen stays on while you are on a recipe.'),
-        CREDITS[page.id] && h('p', { class: 'cook-credit' }, `Photo: ${CREDITS[page.id]}, cropped`))];
+      return [
+        h('div', { class: 'ck-hero' },
+          picture(recipe, 'ck-hero-photo', true),
+          backButton(),
+          heart(recipe, 'on-photo'),
+          h('h1', {}, recipe.name)),
+        h('div', { class: 'ck-sheet' },
+          ingredientsOf(recipe).length > 0 && [
+            h('h2', {}, 'Ingredients'),
+            h('ul', { class: 'ck-ingredients' }, ingredientsOf(recipe).map(i => h('li', {},
+              h('span', {}, round(i)),
+              h('b', {}, i.name), i.amount && h('small', {}, i.amount))))
+          ],
+          recipe.steps.length > 0 && [
+            h('h2', {}, 'Recipe'),
+            h('ol', { class: 'ck-steps' }, recipe.steps.map((step, n) => {
+              const key = `${recipe.id}-s${n}`;
+              return h('li', {}, h('button', { type: 'button', 'aria-pressed': String(Boolean(done[key])), onclick: () => toggle(done, key) },
+                h('i', {}, done[key] ? '✓' : n + 1), h('span', {}, step)));
+            }))
+          ],
+          h('button', { type: 'button', class: `ck-button${listed ? ' on' : ''}`, onclick: () => toggle(state.kitchen.list, recipe.id) }, listed ? '✓ On your shopping list' : 'Add to shopping list'),
+          !recipe.by && h('button', {
+            type: 'button', class: 'link center',
+            onclick: () => {
+              if (!confirm(`Remove “${recipe.name}”?`)) return;
+              state.kitchen.recipes = state.kitchen.recipes.filter(r => r.id !== recipe.id);
+              delete state.kitchen.favs[recipe.id];
+              delete state.kitchen.list[recipe.id];
+              save();
+              pop();
+            }
+          }, 'Remove this recipe'),
+          recipe.credit && h('p', { class: 'ck-credit' }, recipe.credit, '. ', h('a', { href: 'art/food/CREDITS.md', target: '_blank', rel: 'noopener' }, 'All photo credits')))
+      ];
     }
 
-    return { home, occasionPage, recipePage, shoppingPage };
+    /* ---- a recipe of your own ---- */
+
+    function pickPhoto(draft) {
+      const input = h('input', { type: 'file', accept: 'image/*' });
+      input.onchange = () => {
+        const file = input.files[0];
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const image = new Image();
+        image.onload = () => {
+          const fit = Math.min(1, 760 / Math.max(image.naturalWidth, image.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(image.naturalWidth * fit);
+          canvas.height = Math.round(image.naturalHeight * fit);
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          draft.photo = canvas.toDataURL('image/jpeg', 0.7);
+          URL.revokeObjectURL(url);
+          render();
+        };
+        image.onerror = () => { URL.revokeObjectURL(url); alert('That picture could not be opened.'); };
+        image.src = url;
+      };
+      input.click();
+    }
+
+    function newRecipePage(page) {
+      page.draft = page.draft || { name: '', cat: page.cat && COOKED.includes(page.cat) ? page.cat : 'dinner', occasion: page.occasion || '', photo: '', ingredients: '', steps: '' };
+      const d = page.draft;
+      const bind = (key, element) => {
+        element.value = d[key];
+        element.addEventListener('input', () => { d[key] = element.value; });
+        return element;
+      };
+      const choice = (key, value, label) => h('button', { type: 'button', 'aria-pressed': String(d[key] === value), onclick: () => { d[key] = d[key] === value && key === 'occasion' ? '' : value; render(); } }, label);
+      const name = bind('name', h('input', { type: 'text', maxlength: 80 }));
+      const lines = text => text.split('\n').map(line => line.trim()).filter(Boolean);
+      return [h('div', { class: 'ck' }, title('New recipe'),
+        h('form', {
+          class: 'ck-form',
+          onsubmit: e => {
+            e.preventDefault();
+            if (!d.name.trim()) { name.focus(); return; }
+            const recipe = { id: `r_${uid()}`, name: d.name.trim().slice(0, 80), cat: d.cat, occasion: d.occasion, photo: d.photo, ingredients: lines(d.ingredients).slice(0, 60), steps: lines(d.steps).slice(0, 40), added: Date.now() };
+            state.kitchen.recipes.push(recipe);
+            if (!save()) { state.kitchen.recipes.pop(); return; } // no room on the phone
+            replace({ name: 'recipe', id: recipe.id });
+          }
+        },
+          h('button', { type: 'button', class: 'ck-photo-pick', onclick: () => pickPhoto(d) }, d.photo ? h('img', { src: d.photo, alt: 'Your photo' }) : [h('i', {}, '+'), h('b', {}, 'Add a photo')]),
+          h('label', {}, 'Name', name),
+          h('p', { class: 'ck-label' }, 'Kind'),
+          h('div', { class: 'ck-choices' }, COOKED.map(id => choice('cat', id, kindName(id)))),
+          h('p', { class: 'ck-label' }, 'For an occasion (if you like)'),
+          h('div', { class: 'ck-choices' }, OCCASIONS.map(o => choice('occasion', o.id, o.name))),
+          h('label', {}, 'Ingredients, one on each line', bind('ingredients', h('textarea', { rows: 6, placeholder: '200 g flour\n2 eggs' }))),
+          h('label', {}, 'Steps, one on each line', bind('steps', h('textarea', { rows: 6 }))),
+          h('button', { type: 'submit', class: 'ck-button' }, 'Save recipe')))];
+    }
+
+    /* ---- what to buy ---- */
+
+    function shoppingPage() {
+      const recipes = Object.keys(state.kitchen.list).map(find).filter(Boolean);
+      const items = new Map();
+      recipes.forEach(r => ingredientsOf(r).forEach(i => {
+        const key = Store.slug(i.name) || i.name;
+        const item = items.get(key) || { name: i.name, picture: i.picture, amounts: [] };
+        if (i.amount) item.amounts.push(i.amount);
+        items.set(key, item);
+      }));
+      return [h('div', { class: 'ck' }, title('Shopping list'),
+        !recipes.length && h('p', { class: 'ck-empty' }, 'Open a recipe and press “Add to shopping list”.'),
+        recipes.map(r => h('div', { class: 'ck-line' }, h('span', {}, h('b', {}, r.name), h('small', {}, 'On the list')),
+          h('button', { type: 'button', class: 'ck-x', 'aria-label': `Take ${r.name} off the list`, onclick: () => toggle(state.kitchen.list, r.id) }, '✕'))),
+        items.size > 0 && h('ul', { class: 'ck-basket' }, [...items].map(([key, i]) => h('li', {}, h('button', {
+          type: 'button', 'aria-pressed': String(Boolean(state.kitchen.got[key])), onclick: () => toggle(state.kitchen.got, key)
+        }, h('i', {}, state.kitchen.got[key] && '✓'), h('b', {}, i.name), h('small', {}, i.amounts.join(' + ')))))))];
+    }
+
+    return { home, categoryPage, occasionPage, recipePage, newRecipePage, shoppingPage };
   }
 
-  return { matches, app, RECIPES, OCCASIONS };
+  return { matches, app };
 })();
