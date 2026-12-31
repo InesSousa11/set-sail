@@ -47,13 +47,13 @@ const Kitchen = (() => {
   }, {
     id: 'tunapie', name: 'Tuna pies', cat: 'snack', occasion: 'newyear', by: 'Recipe by Cook n’ Share',
     photo: 'https://i.ytimg.com/vi/2vdGFF28Azw/sddefault.jpg', framed: true, video: 'https://www.youtube.com/watch?v=2vdGFF28Azw',
-    ingredients: [['Puff pastry', '240 g', 'pastry'], ['Tuna', '2 cans', 'tuna'], ['Sweetcorn', '½ cup', 'corn'], ['Frozen peas', '½ cup', 'peas'], ['Cheese', '½ cup', 'cheese'], ['Milk', '1 cup', 'milk'],
+    ingredients: [['Puff pastry', '2 rolls', 'pastry'], ['Tuna', '2 cans', 'tuna'], ['Sweetcorn', '½ cup', 'corn'], ['Frozen peas', '½ cup', 'peas'], ['Cheese', '½ cup', 'cheese'], ['Milk', '1 cup', 'milk'],
       ['Butter', '2 tbsp', 'butter'], ['Flour', '2 tbsp', 'flour'], ['Onion', '1 small', 'onion'], ['Garlic', '3 cloves', 'garlic'], ['Egg', '1, to brush', 'egg'], ['Salt', 'to taste', 'salt']],
     steps: ['Heat the oven to 200 °C. Chop the onion and the garlic. Keep the pastry in the fridge until you need it.', 'Melt the butter in a pan and soften the onion and garlic until they smell good.',
       'Stir in the flour and cook it for about 2 minutes.', 'Pour in the milk in two goes, stirring, until it is creamy. Take it off the heat.',
       'Gently mix in the corn, peas, cheese and drained tuna. Season with salt and pepper, and let it cool completely.',
-      'Cut each roll of pastry into 8 rectangles. Put 3 or 4 heaped spoons of filling on 4 of them, leaving 1 cm around the edge, cover with the other 4 and press shut with a fork. Two rolls make 8 pies.',
-      'Put them on a tray lined with baking paper and brush the tops with beaten egg.', 'Bake for 15 to 20 minutes, until golden.'],
+      'Cut each roll of pastry into 8 rectangles. Put 2 to 3 spoons of filling on one half of each, leaving 1 cm at the edge, fold over and press shut with a fork. Two rolls make 16 small pies.',
+      'Put them on trays lined with the pastry paper, brush with beaten egg and make a small cut on top of each.', 'Bake for 15 to 20 minutes, until golden.'],
     credit: 'Recipe and picture from Cook n’ Share'
   }];
 
