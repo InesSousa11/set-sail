@@ -11,7 +11,7 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
+    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, kitchen: { menus: {}, dinner: '20:00', got: {}, done: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
     sessions: [], facts: [], books: [], passages: [], log: [], marked: {}, goals: { pages: 0, books: 0 }, reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
@@ -67,6 +67,14 @@ const Store = (() => {
       order: (Array.isArray(home.order) ? home.order : []).map(id => text(id, 60)).filter(safeKey).slice(0, 80),
       icons: pick(home.icons, Boolean), // widgets you turned into icons
       names: pick(home.names, v => text(v, 20).trim())
+    };
+    // the Cooking app: what is on each menu, when you eat, and what you have ticked off
+    const kitchen = isObj(raw.kitchen) ? raw.kitchen : {};
+    data.kitchen = {
+      menus: pick(kitchen.menus, menu => (isObj(menu) ? pick(menu, v => text(v, 40)) : null)),
+      dinner: /^([01]\d|2[0-3]):[0-5]\d$/.test(kitchen.dinner) ? kitchen.dinner : '20:00',
+      got: pick(kitchen.got, Boolean),
+      done: pick(kitchen.done, Boolean)
     };
     data.dreams = pick(raw.dreams, v => text(v, 160));
     data.paused = pick(raw.paused, Boolean);

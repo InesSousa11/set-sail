@@ -898,3 +898,67 @@ h2.still { margin-top: 8px; }
 .pick-clip { overflow-wrap: anywhere; }
 .pick-clip.picked { border-color: #4f8a62; background: #eaf5e4; }
 
+/* ---------- the Cooking app: in the island's cream, with pictures first ---------- */
+#view.page:has(.cook) { background: var(--bg); }
+.cook { gap: 14px; }
+.cook img { object-fit: cover; }
+.cook-title { margin: 8px 0 0; font-size: 16px; color: #7a4f33; }
+.cook-sub { margin: -8px 0 0; font-size: 13px; }
+.cook-hero { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 24px; background: var(--ink); box-shadow: 0 12px 24px rgba(105, 62, 30, .28); color: #fff; text-align: left; }
+.cook-hero-photo { display: block; width: 100%; height: 210px; }
+.cook-hero-words { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px; padding: 44px 18px 16px; background: linear-gradient(transparent, rgba(20, 16, 30, .88)); }
+.cook-hero-words b { font-size: 26px; line-height: 1.2; }
+.cook-hero-words span { font-size: 13.5px; font-weight: 500; }
+.cook-hero-words em { align-self: flex-start; margin-top: 6px; padding: 5px 12px; border-radius: 14px; background: var(--cta); font-size: 12.5px; font-style: normal; font-weight: 600; }
+.cook-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cook-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cook-card { display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; border: 0; border-radius: 18px; background: #fff; box-shadow: 0 8px 18px rgba(120, 70, 40, .13); text-align: left; }
+.cook-card-photo { display: block; width: 100%; aspect-ratio: 4 / 3; }
+.cook-card b { padding: 8px 10px 0; font-size: 13px; line-height: 1.3; }
+.cook-card span { padding: 2px 10px 0; font-size: 11.5px; color: var(--soft); }
+.cook-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border: 0; border-radius: 18px; background: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .1); text-align: left; }
+.cook-row-photo { flex: none; width: 62px; height: 62px; border-radius: 12px; }
+.cook-row > span, .cook-raisins > span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.cook-row b, .cook-raisins b { font-size: 14px; line-height: 1.3; }
+.cook-row small, .cook-raisins small { font-size: 12px; color: var(--soft); }
+.cook-row i { flex: none; padding-right: 4px; font-size: 22px; font-style: normal; color: var(--accent); }
+.cook-row em { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 13px; background: var(--green); font-size: 14px; font-style: normal; font-weight: 700; color: #4f6b1f; }
+.cook-option { overflow: hidden; border-radius: 22px; background: #fff; box-shadow: 0 8px 20px rgba(120, 70, 40, .13); }
+.cook-option.on { box-shadow: 0 0 0 3px var(--cta), 0 8px 20px rgba(120, 70, 40, .13); }
+.cook-option-open { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.cook-option-photo { display: block; width: 100%; height: 150px; }
+.cook-option-open em { position: absolute; top: 10px; left: 10px; padding: 4px 11px; border-radius: 12px; background: #fff; font-size: 11.5px; font-style: normal; font-weight: 700; color: var(--accent); box-shadow: 0 4px 10px rgba(0, 0, 0, .18); }
+.cook-option-open > span { display: flex; flex-direction: column; gap: 3px; padding: 12px 16px 6px; }
+.cook-option-open b { font-size: 16px; line-height: 1.3; }
+.cook-option-open small { font-size: 12px; font-weight: 600; color: var(--soft); }
+.cook-option-open > span > span { font-size: 13px; line-height: 1.45; }
+.cook-choose { display: block; width: calc(100% - 24px); min-height: 42px; margin: 4px 12px 12px; border: 0; border-radius: 21px; background: var(--peach); color: var(--accent); font-weight: 700; font-size: 13.5px; }
+.cook-choose[aria-pressed="true"] { background: var(--cta); color: #fff; }
+.cook-box { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 22px; background: #fff; box-shadow: 0 6px 16px rgba(120, 70, 40, .1); }
+.cook-box h2 { margin: 0 0 4px; font-size: 16px; color: #7a4f33; }
+.cook-box h3 { margin: 10px 0 2px; font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--soft); }
+.cook-raisins { flex-direction: row; align-items: center; gap: 12px; padding: 10px; border-radius: 18px; }
+.cook-when { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.cook-when span { flex: 1; }
+.cook-when b { min-width: 52px; font-size: 18px; text-align: center; }
+.cook-when button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: var(--peach); color: var(--accent); font-size: 20px; font-weight: 700; line-height: 1; }
+.cook-step-line { display: flex; gap: 12px; margin: 0; padding: 6px 0; font-size: 13.5px; line-height: 1.4; }
+.cook-step-line + .cook-step-line { border-top: 1px solid var(--line); }
+.cook-step-line b { flex: none; width: 42px; color: var(--accent); }
+.cook-tick { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 9px 0; border: 0; background: none; text-align: left; }
+.cook-tick + .cook-tick { border-top: 1px solid var(--line); }
+.cook-tick i { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-top: 1px; border: 2px solid #e2b9a2; border-radius: 8px; font-size: 14px; font-style: normal; font-weight: 700; color: #fff; }
+.cook-tick.on i { border-color: var(--cta); background: var(--cta); }
+.cook-tick span { display: flex; flex: 1; justify-content: space-between; gap: 4px 12px; min-width: 0; }
+.cook-tick b { font-size: 14px; font-weight: 600; line-height: 1.4; }
+.cook-tick small { font-size: 12.5px; color: var(--soft); text-align: right; }
+.cook-tick.on span { opacity: .45; text-decoration: line-through; }
+.cook-steps .cook-tick span { flex-direction: column; justify-content: flex-start; gap: 2px; }
+.cook-steps .cook-tick b { font-size: 12px; font-weight: 700; color: var(--accent); }
+.cook-steps .cook-tick span > span { display: block; font-size: 15px; line-height: 1.5; }
+.cook-photo { display: block; width: 100%; height: 220px; border-radius: 24px; box-shadow: 0 10px 22px rgba(105, 62, 30, .24); }
+.cook-name { margin: 4px 0 0; font-size: 22px; line-height: 1.25; }
+.cook-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 0; }
+.cook-chips span { padding: 5px 12px; border-radius: 14px; background: var(--peach); font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.cook-hint { width: 100%; padding: 12px 16px; border: 0; border-radius: 18px; background: var(--peach); color: var(--accent); font-weight: 600; font-size: 13px; text-align: left; }
+.cook-credit { margin: 0; font-size: 10.5px; color: var(--soft); text-align: center; }

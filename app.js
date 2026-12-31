@@ -1446,6 +1446,7 @@
     const goal = findGoal(page.id);
     if (!goal) { nav.stack.pop(); return mapTab(); }
     if (goal.id === 'reading') return nookPage(goal, page);
+    if (Kitchen.matches(goal) && !page.board) return kitchen.home(goal, page);
     if (goal.id === 'magic') return magicPage(goal);
     const minutes = minutesOf(goalSessions(goal.id));
     const rank = level(minutes);
@@ -3647,10 +3648,12 @@
 
   /* ---------- drawing the app ---------- */
 
+  const kitchen = Kitchen.app({ h, svg, state, save, render, push, pop, backButton, keepAwake });
+
   const TABS = { today: todayTab, map: mapTab, journal: journalTab, me: meTab };
   const PAGES = {
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
-    goal: goalPage, newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
+    goal: goalPage, occasion: p => kitchen.occasionPage(p), recipe: p => kitchen.recipePage(p), shopping: p => kitchen.shoppingPage(p), newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
     read: readPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };
@@ -3670,7 +3673,7 @@
 
     // The rain and fire play while you read, and as you celebrate a finished book.
     if (!page || !['read', 'finished'].includes(page.name)) Cozy.stop();
-    if (!page || page.name !== 'read') letSleep();
+    if (!page || !['read', 'recipe'].includes(page.name)) letSleep();
 
     const content = !state.profile ? onboarding() : choosing ? choosePage() : page ? PAGES[page.name](page) : TABS[nav.tab]();
     view.className = !state.profile ? 'welcome' : choosing ? 'choosing' : page ? `page page-${page.name}` : `tab tab-${nav.tab}`;
