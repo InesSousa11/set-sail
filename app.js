@@ -3653,7 +3653,7 @@
   const TABS = { today: todayTab, map: mapTab, journal: journalTab, me: meTab };
   const PAGES = {
     quest: questPage, play: playPage, done: donePage, memory: memoryPage, memories: memoriesPage,
-    goal: goalPage, category: p => kitchen.categoryPage(p), occasion: p => kitchen.occasionPage(p), recipe: p => kitchen.recipePage(p), newrecipe: p => kitchen.newRecipePage(p), shopping: () => kitchen.shoppingPage(), newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
+    goal: goalPage, category: p => kitchen.categoryPage(p), occasion: p => kitchen.occasionPage(p), recipe: p => kitchen.recipePage(p), newrecipe: p => kitchen.newRecipePage(p), shopping: p => kitchen.shoppingPage(p), newgoal: newGoalPage, facts: factsPage, write: writePage, edit: editPage,
     book: bookPage, addbooks: addBooksPage, finished: finishedPage, away: awayPage,
     read: readPage, trick: trickPage, editbook: editBookPage, keys: keysPage, voyage: voyagePage, moment: momentPage, adventure: adventurePage, item: itemPage, newitem: newItemPage, practise: practisePage, icons: iconsPage
   };

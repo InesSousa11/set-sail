@@ -44,7 +44,27 @@ const Kitchen = (() => {
       'Add the chickpeas in two goes, blending well. Loosen with 3 or 4 spoons of ice-cold water until creamy.', 'Taste it: more lemon or salt if it needs it.', 'Peel the carrots and cut them into sticks. Keep them in cold water so they stay crisp.',
       'Serve in a bowl with a swirl of olive oil and a pinch of paprika.'],
     credit: 'Photo: Paul Goyette, CC BY-SA 2.0, cropped'
+  }, {
+    id: 'tunapie', name: 'Tuna pies', cat: 'snack', occasion: 'newyear', by: 'Recipe by Cook n’ Share',
+    photo: 'https://i.ytimg.com/vi/2vdGFF28Azw/sddefault.jpg', framed: true, video: 'https://www.youtube.com/watch?v=2vdGFF28Azw',
+    ingredients: [['Puff pastry', '240 g', 'pastry'], ['Tuna', '2 cans', 'tuna'], ['Sweetcorn', '½ cup', 'corn'], ['Frozen peas', '½ cup', 'peas'], ['Cheese', '½ cup', 'cheese'], ['Milk', '1 cup', 'milk'],
+      ['Butter', '2 tbsp', 'butter'], ['Flour', '2 tbsp', 'flour'], ['Onion', '1 small', 'onion'], ['Garlic', '3 cloves', 'garlic'], ['Egg', '1, to brush', 'egg'], ['Salt', 'to taste', 'salt']],
+    steps: ['Heat the oven to 200 °C. Chop the onion and the garlic. Keep the pastry in the fridge until you need it.', 'Melt the butter in a pan and soften the onion and garlic until they smell good.',
+      'Stir in the flour and cook it for about 2 minutes.', 'Pour in the milk in two goes, stirring, until it is creamy. Take it off the heat.',
+      'Gently mix in the corn, peas, cheese and drained tuna. Season with salt and pepper, and let it cool completely.',
+      'Cut each roll of pastry into 8 rectangles. Put about 3 spoons of filling on 4 of them, leaving 1 cm around the edge, cover with the other 4 and press shut with a fork. Two rolls make 8 pies.',
+      'Put them on a tray lined with baking paper and brush the tops with beaten egg.', 'Bake for 15 to 20 minutes, until golden.'],
+    credit: 'Recipe and picture from Cook n’ Share'
   }];
+
+  // For each pictured thing: the words to look for in Lidl, how much to buy, and whether there is a photo of the pack.
+  const LIDL = {
+    pastry: ['Massa folhada retangular', '2 rolls', true], tuna: ['Atum ao natural (Nixe)', '2 cans', true], corn: ['Milho doce (Freshona)', '1 can', true],
+    peas: ['Ervilhas congeladas (Freshona)', '1 bag', true], cheese: ['Mozzarella ralada', '1 bag', true], milk: ['Leite meio gordo (Milbona)', '1 litre', true],
+    butter: ['Manteiga (Milbona)', '1 pack', true], flour: ['Farinha de trigo (Belbake)', 'if none', true], onion: ['Cebola', '1'], garlic: ['Alho', '1 head'],
+    egg: ['Ovos', '1 box'], salt: ['Sal', 'if none'], chickpeas: ['Grão-de-bico cozido', '1 can'], tahini: ['Tahini (pasta de sésamo)', '1 jar'],
+    lemon: ['Limão', '1'], oil: ['Azeite', 'if none'], cumin: ['Cominhos', '1 jar'], paprika: ['Colorau ou paprika', '1 jar'], carrot: ['Cenouras', '5']
+  };
 
   // "200 g flour" is 200 g of flour
   const AMOUNT = /^((?:a pinch of|a handful of|half an?|[\d½¼¾⅓⅔.,/-]+)\s*(?:(?:g|kg|ml|cl|l|tbsp|tsp|cups?|cloves?|cans?|pinch|slices?|spoons?)\b\s*)?(?:of\s+)?)(.+)$/i;
@@ -119,7 +139,7 @@ const Kitchen = (() => {
     // The picture of a recipe, or a calm square with the drawing of its kind.
     function picture(recipe, className, tall) {
       const src = (tall && recipe.tall) || recipe.photo;
-      if (src) return h('img', { class: className, src, alt: '' });
+      if (src) return h('img', { class: `${className}${recipe.framed ? ' ck-framed' : ''}`, src, alt: '' });
       const [, , colour, markup] = KINDS.find(k => k[0] === recipe.cat) || KINDS[2];
       return h('span', { class: `${className} ck-nophoto`, style: `color:${colour}` }, icon(markup, 'ck-nophoto-icon'));
     }
@@ -236,6 +256,12 @@ const Kitchen = (() => {
     }
 
     function home(goal, page) {
+      // the list asked for is waiting the first time the app is opened after it arrives
+      if (!state.kitchen.sent.tunapie) {
+        Object.assign(state.kitchen.sent, { tunapie: true });
+        state.kitchen.list.tunapie = true;
+        save();
+      }
       const view = page.view || 'home';
       if (page.top) { page.top = false; requestAnimationFrame(() => window.scrollTo(0, 0)); }
       const inside = view === 'favs' ? favourites() : view === 'all' ? everything() : view === 'me' ? me(goal) : homeView(page);
@@ -297,6 +323,8 @@ const Kitchen = (() => {
             }))
           ],
           h('button', { type: 'button', class: `ck-button${listed ? ' on' : ''}`, onclick: () => toggle(state.kitchen.list, recipe.id) }, listed ? '✓ On your shopping list' : 'Add to shopping list'),
+          listed && h('button', { type: 'button', class: 'link center', onclick: () => push({ name: 'shopping' }) }, 'See your shopping list'),
+          recipe.video && h('a', { class: 'ck-video', href: recipe.video, target: '_blank', rel: 'noopener' }, 'Watch the video'),
           !recipe.by && h('button', {
             type: 'button', class: 'link center',
             onclick: () => {
@@ -373,7 +401,15 @@ const Kitchen = (() => {
 
     /* ---- what to buy ---- */
 
-    function shoppingPage() {
+    // the pack as it looks on the shelf, large
+    function lookFor(page, item) {
+      const [words, buy, pack] = LIDL[item.picture] || [item.name, ''];
+      return popUp(words, () => { page.sheet = null; render(); },
+        h('img', { class: 'ck-pack', src: `art/food/${pack ? 'lidl' : 'ing'}/${item.picture}.jpg`, alt: words }),
+        h('p', {}, `${item.name}. Buy: ${buy}. The recipe uses ${item.amounts.join(' + ')}.`));
+    }
+
+    function shoppingPage(page) {
       const recipes = Object.keys(state.kitchen.list).map(find).filter(Boolean);
       const items = new Map();
       recipes.forEach(r => ingredientsOf(r).forEach(i => {
@@ -386,9 +422,16 @@ const Kitchen = (() => {
         !recipes.length && h('p', { class: 'ck-empty' }, 'Open a recipe and press “Add to shopping list”.'),
         recipes.map(r => h('div', { class: 'ck-line' }, h('span', {}, h('b', {}, r.name), h('small', {}, 'On the list')),
           h('button', { type: 'button', class: 'ck-x', 'aria-label': `Take ${r.name} off the list`, onclick: () => toggle(state.kitchen.list, r.id) }, '✕'))),
-        items.size > 0 && h('ul', { class: 'ck-basket' }, [...items].map(([key, i]) => h('li', {}, h('button', {
-          type: 'button', 'aria-pressed': String(Boolean(state.kitchen.got[key])), onclick: () => toggle(state.kitchen.got, key)
-        }, h('i', {}, state.kitchen.got[key] && '✓'), h('b', {}, i.name), h('small', {}, i.amounts.join(' + ')))))))];
+        items.size > 0 && h('p', { class: 'ck-hint' }, 'Press a picture to see it large. Press the name once it is in your basket.'),
+        items.size > 0 && h('ul', { class: 'ck-basket' }, [...items].map(([key, i]) => {
+          const [words, buy] = LIDL[i.picture] || ['', ''];
+          return h('li', {},
+            i.picture ? h('button', { type: 'button', class: 'ck-thumb', 'aria-label': `See ${i.name}`, onclick: () => { page.sheet = key; render(); } }, round(i)) : h('span', { class: 'ck-thumb' }, round(i)),
+            h('button', { type: 'button', class: 'ck-got', 'aria-pressed': String(Boolean(state.kitchen.got[key])), onclick: () => toggle(state.kitchen.got, key) },
+              h('span', {}, h('b', {}, i.name), words && h('small', {}, words), i.amounts.length > 0 && h('small', {}, `uses ${i.amounts.join(' + ')}`)),
+              h('em', {}, buy),
+              h('i', {}, state.kitchen.got[key] && '✓')));
+        }))), items.has(page.sheet) && lookFor(page, items.get(page.sheet))];
     }
 
     return { home, categoryPage, occasionPage, recipePage, newRecipePage, shoppingPage };

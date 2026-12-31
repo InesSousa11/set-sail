@@ -11,7 +11,7 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, kitchen: { recipes: [], favs: {}, list: {}, got: {}, done: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
+    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, kitchen: { recipes: [], favs: {}, list: {}, got: {}, done: {}, sent: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
     sessions: [], facts: [], books: [], passages: [], log: [], marked: {}, goals: { pages: 0, books: 0 }, reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
@@ -82,7 +82,8 @@ const Store = (() => {
       favs: pick(kitchen.favs, Boolean),
       list: pick(kitchen.list, Boolean),
       got: pick(kitchen.got, Boolean),
-      done: pick(kitchen.done, Boolean)
+      done: pick(kitchen.done, Boolean),
+      sent: pick(kitchen.sent, Boolean)
     };
     data.dreams = pick(raw.dreams, v => text(v, 160));
     data.paused = pick(raw.paused, Boolean);
