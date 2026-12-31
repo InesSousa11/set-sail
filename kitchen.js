@@ -52,7 +52,7 @@ const Kitchen = (() => {
     steps: ['Heat the oven to 200 °C. Chop the onion and the garlic. Keep the pastry in the fridge until you need it.', 'Melt the butter in a pan and soften the onion and garlic until they smell good.',
       'Stir in the flour and cook it for about 2 minutes.', 'Pour in the milk in two goes, stirring, until it is creamy. Take it off the heat.',
       'Gently mix in the corn, peas, cheese and drained tuna. Season with salt and pepper, and let it cool completely.',
-      'Cut each roll of pastry into 8 rectangles. Put about 3 spoons of filling on 4 of them, leaving 1 cm around the edge, cover with the other 4 and press shut with a fork. Two rolls make 8 pies.',
+      'Cut each roll of pastry into 8 rectangles. Put 3 or 4 heaped spoons of filling on 4 of them, leaving 1 cm around the edge, cover with the other 4 and press shut with a fork. Two rolls make 8 pies.',
       'Put them on a tray lined with baking paper and brush the tops with beaten egg.', 'Bake for 15 to 20 minutes, until golden.'],
     credit: 'Recipe and picture from Cook n’ Share'
   }];
