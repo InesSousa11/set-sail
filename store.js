@@ -11,7 +11,7 @@ const Store = (() => {
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const blank = () => ({
-    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, kitchen: { recipes: [], favs: {}, list: {}, got: {}, done: {}, sent: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, corner: { by: 'author', decor: {} },
+    v: 2, profile: null, mine: null, custom: [], home: { order: [], icons: {}, names: {} }, kitchen: { recipes: [], favs: {}, list: {}, got: {}, done: {}, sent: {} }, items: [], dreams: {}, paused: {}, done: {}, skipped: {}, practice: null, ticks: {}, tasks: [], moments: [], keys: {}, postits: [], corner: { by: 'author', decor: {} },
     sessions: [], facts: [], books: [], passages: [], log: [], marked: {}, goals: { pages: 0, books: 0 }, reading: null, bounty: 0, mood: 'bored', page: 0, active: null, news: false
   });
 
@@ -150,10 +150,15 @@ const Store = (() => {
     if (isObj(raw.goals)) data.goals = { pages: Math.min(2000, Math.max(0, Math.round(Number(raw.goals.pages) || 0))), books: Math.min(1000, Math.max(0, Math.round(Number(raw.goals.books) || 0))) };
     // how your corner is arranged and the little things you put on its shelves
     if (isObj(raw.corner)) data.corner = { by: raw.corner.by === 'stars' ? 'stars' : 'author', decor: pick(raw.corner.decor, v => text(v, 20)) };
+    // what each post-it colour means: your usual set, and the books that have their own
+    const meanings = v => list(v).filter(k => Object.prototype.hasOwnProperty.call(POSTITS, k.c) && text(k.name, 40))
+      .map(k => ({ c: k.c, name: text(k.name, 40), look: text(k.look, 160) })).slice(0, 7);
+    data.postits = meanings(raw.postits);
     data.keys = pick(raw.keys, v => {
-      const key = list(v).filter(k => Object.prototype.hasOwnProperty.call(POSTITS, k.c) && text(k.name, 40))
-        .map(k => ({ c: k.c, name: text(k.name, 40), look: text(k.look, 160) })).slice(0, 7);
-      return key.length ? key : null;
+      const key = meanings(v);
+      // a book that was only given the built-in meanings follows your usual ones
+      const builtIn = key.length === DEFAULT_KEY.length && key.every(k => DEFAULT_KEY.some(([c, name, look]) => k.c === c && k.name === name && k.look === look));
+      return key.length && !builtIn ? key : null;
     });
     if (isObj(raw.reading) && text(raw.reading.bookId, 40)) {
       data.reading = { bookId: text(raw.reading.bookId, 40), start: Number(raw.reading.start) || Date.now() };

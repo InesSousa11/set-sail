@@ -178,6 +178,9 @@
   const backButton = (label = 'Back', go = pop) => h('button', { class: 'round back', 'aria-label': label, onclick: go },
     svg('<path d="M15 4l-8 8l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'));
 
+  // every cross that closes something is this button, the size of the back arrow
+  const closeButton = (label, go, extra = '') => h('button', { type: 'button', class: `round close ${extra}`.trim(), 'aria-label': label, onclick: go }, svg(CROSS));
+
   const pageHead = title => h('div', { class: 'page-head' }, backButton(), h('h1', {}, title));
 
   const artImage = (art, className, alt = '') => h('img', { class: className, src: `art/${art}.svg`, alt });
@@ -355,6 +358,9 @@
     return readingNow().sort((a, b) => touched(b) - touched(a))[0];
   }
 
+  // the number big, to spur you on
+  const pagesLeft = n => h('span', { class: 'widget-left' }, h('b', {}, n), ` ${n === 1 ? 'page' : 'pages'} left`);
+
   function readingWidget(goal) {
     const streak = streakOf(readingDays());
     const book = lastPicked();
@@ -376,9 +382,10 @@
           cover,
           h('div', { class: 'widget-side' },
             streak.current > 0 && h('span', { class: `widget-streak${streak.today ? ' lit' : ''}`, role: 'img', 'aria-label': `Reading streak: ${plural(streak.current, 'day')}` }, flame(), streak.current),
-            book && book.page > 0 && h('span', { class: 'widget-where' },
+            // what is left of the book; without its number of pages, the page you are on
+            book && (book.pages > 0 || book.page > 0) && h('span', { class: 'widget-where' },
               book.pages > 0 && h('span', { class: 'progress' }, h('span', { style: `width:${Math.round(Math.min(1, book.page / book.pages) * 100)}%` })),
-              `page ${book.page}`),
+              book.pages > 0 ? pagesLeft(Math.max(0, book.pages - book.page)) : `page ${book.page}`),
             !book && h('span', { class: 'widget-where' }, nothing))),
         state.books.length > 0 && todayStrip('Log your page', () => {
           nav.home = { sheet: state.goals.pages ? 'log' : 'goals' }; // with no goal yet, ask for one
@@ -1098,7 +1105,7 @@
         : h('img', { src: url, alt: memory.caption || 'Your photo' }),
       h('div', { class: 'film-top' },
         h('span', {}, `${goal ? `${goal.name} · ` : ''}${Film.niceDate(memory.date)}`),
-        h('button', { class: 'film-button', onclick: close }, 'Close')),
+        closeButton('Close', close)),
       h('div', { class: 'film-bottom' },
         memory.caption && h('p', {}, memory.caption),
         h('button', {
@@ -1880,6 +1887,8 @@
 
     return [
       flagStrip(book, open, show),
+      h('button', { type: 'button', class: 'link center edit-postits', onclick: () => editPostits(page, book) }, 'Edit post-its'),
+      page.postits && postitEditor(page, book),
       open !== undefined && h('div', { class: 'flag-lines', style: open ? `--postit:${POSTITS[open]}` : '' },
         lines.map(x => (form && form.id === x.id ? passageForm(book, page) : card(x))),
         !lines.length && !form && h('p', { class: 'soft center-text' }, (sense && sense.look) || 'Nothing under this one yet.')),
@@ -1901,13 +1910,15 @@
     number.value = f.page;
     text.addEventListener('input', () => { f.text = text.value; });
     number.addEventListener('input', () => { f.page = number.value; });
-    const chips = h('div', { class: 'postit-pick', role: 'group', 'aria-label': 'Which post-it?' }, keyOf(book).map(k => h('button', {
-      type: 'button', 'aria-pressed': String(f.colour === k.c), style: `--postit:${POSTITS[k.c]}`, 'data-c': k.c,
+    const key = keyOf(book);
+    const shades = COLOUR_ORDER.filter(c => c === f.colour || key.some(k => k.c === c));
+    const chips = h('div', { class: 'postit-pick', role: 'group', 'aria-label': 'Which post-it?' }, shades.map(c => h('button', {
+      type: 'button', 'aria-pressed': String(f.colour === c), style: `--postit:${POSTITS[c]}`, 'data-c': c,
       onclick: () => {
-        f.colour = f.colour === k.c ? '' : k.c;
+        f.colour = f.colour === c ? '' : c;
         chips.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.c === f.colour)));
       }
-    }, k.name)));
+    }, (key.find(k => k.c === c) || { name: capital(c) }).name)));
     const close = () => { page.form = null; render(); };
 
     return h('form', {
@@ -2152,7 +2163,7 @@
     return h('div', { class: 'pop-layer' },
       h('div', { class: 'pop-veil', onclick: close }),
       h('div', { class: 'pop-card', role: 'dialog', 'aria-label': title },
-        h('div', { class: 'pop-head' }, h('h2', {}, title), h('button', { type: 'button', class: 'pop-close', 'aria-label': 'Close', onclick: close }, '✕')),
+        h('div', { class: 'pop-head' }, h('h2', {}, title), closeButton('Close', close, 'pop-close')),
         content));
   }
 
@@ -2365,7 +2376,6 @@
   function monthView(page) {
     const byDay = booksByDay();
     const days = readingDays();
-    const streak = streakOf(days);
     const now = new Date();
     const today = dayNumber(now.getTime());
     const month = page.month ?? now.getFullYear() * 12 + now.getMonth();
@@ -2404,8 +2414,6 @@
     const calendar = h('section', { class: 'calendar' },
       h('div', { class: 'cal-head' },
         h('h2', {}, year === now.getFullYear() ? monthName : `${monthName} ${year}`),
-        h('span', { class: `streak-pill${streak.today ? ' lit' : ''}`, role: 'img', 'aria-label': `Streak: ${plural(streak.current, 'day')}` },
-          flame(), h('b', {}, streak.current), h('span', {}, streak.current === 1 ? 'day' : 'days')),
         h('button', { type: 'button', 'aria-label': 'Month before', onclick: () => turnMonth(-1) }, '‹'),
         h('button', { type: 'button', 'aria-label': 'Month after', disabled: month >= now.getFullYear() * 12 + now.getMonth(), onclick: () => turnMonth(1) }, '›')),
       h('div', { class: 'cal' },
@@ -2591,17 +2599,12 @@
         covers(authors[0].books)));
     }
     if (lines.length) {
-      const count = colour => lines.filter(p => p.colour === colour).length;
-      const colours = [...new Set([...FLAGS, ...lines.map(p => p.colour)])];
-      const sense = colour => (DEFAULT_KEY.find(k => k[0] === colour) || ['', colour])[1];
-      const top = colours.reduce((best, c) => (count(c) > count(best) ? c : best));
+      const groups = feelings(lines);
+      const top = groups.reduce((best, g) => (g.lines.length > best.lines.length ? g : best));
       parts.push(h('section', { class: 'moves' },
         h('h2', {}, 'What moves you'),
-        h('p', { class: 'say' }, `Most of the lines you keep are “${sense(top)}”.`),
-        h('div', { class: 'flags' }, colours.map(c => h('button', {
-          type: 'button', class: `flag${count(c) ? '' : ' none'}`, disabled: !count(c), 'aria-label': `${sense(c)}: ${plural(count(c), 'passage')}`, style: `--postit:${POSTITS[c]}`,
-          onclick: () => { page.colour = c; switchView(page, 'passages'); }
-        }, h('i', {}, count(c) > 0 && h('em', {}, count(c))), h('span', {}, sense(c)))))));
+        h('p', { class: 'say' }, `Most of the lines you keep are “${top.name}”.`),
+        feelingFlags(groups, '', id => { page.feeling = id; switchView(page, 'passages'); })));
     }
     if (logged.length) {
       const week = WEEKDAYS.map((_, i) => logged.filter(e => (new Date(e.date).getDay() + 6) % 7 === i).reduce((sum, e) => sum + e.pages, 0));
@@ -2650,14 +2653,28 @@
 
   const PERIODS = [['month', 'Month'], ['year', 'Year'], ['you', 'About you']];
 
+  // the streak, big and bright enough to push you along
+  function streakCard() {
+    const streak = streakOf(readingDays());
+    const n = streak.current;
+    return h('section', { class: `streak-card${streak.today ? ' lit' : ''}`, 'aria-label': `Reading streak: ${plural(n, 'day')}` },
+      flame(),
+      h('div', {},
+        h('p', { class: 'streak-days' }, h('b', {}, n), ` ${n === 1 ? 'day' : 'days'} in a row`),
+        h('p', {}, streak.today ? 'Today is done. Keep it going tomorrow!' : n ? `Read today to make it ${n + 1}.` : 'Read today to start your streak.')));
+  }
+
+  // a target with an arrow in it
+  const GOAL_ICON = '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 3.1A9 9 0 1 0 20.9 10.8M12.4 7.5a4.5 4.5 0 1 0 4.1 4.1M12 12l5-5M17 7V4l3-2v3h2.5L20 7z"/></g>';
+
   function statsView(page) {
     const period = page.period || 'month';
     const [nodes, sheet] = period === 'year' ? yearView(page) : period === 'you' ? aboutView(page) : monthView(page);
     return [
       h('div', { class: 'lib tracker' },
         h('header', { class: 'page-head' }, backButton(), h('h1', {}, 'Stats'),
-          h('button', { type: 'button', class: 'round goals-button', 'aria-label': 'Reading goals', onclick: () => { page.sheet = 'goals'; render(); } },
-            svg('<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.500" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.600" fill="currentColor"/>'))),
+          h('button', { type: 'button', class: 'round goals-button', 'aria-label': 'Reading goals', onclick: () => { page.sheet = 'goals'; render(); } }, svg(GOAL_ICON))),
+        streakCard(),
         h('div', { class: 'seg', role: 'group', 'aria-label': 'What to look at' }, PERIODS.map(([id, label]) => h('button', {
           type: 'button', 'aria-pressed': String(period === id), onclick: () => { page.period = id; page.sheet = null; render(); }
         }, label))),
@@ -2821,33 +2838,65 @@
 
   /* ---------- every line you kept ---------- */
 
+  // The lines you kept, gathered by what they made you feel, whatever colour each book used for it.
+  const feelingOf = p => {
+    const sense = p.colour && keyOf(findBook(p.bookId)).find(k => k.c === p.colour);
+    return sense ? sense.name : p.colour ? capital(p.colour) : 'No flag';
+  };
+
+  function feelings(lines) {
+    const groups = new Map();
+    const group = name => {
+      const id = name.toLowerCase();
+      if (!groups.has(id)) groups.set(id, { id, name, colour: '', lines: [] });
+      return groups.get(id);
+    };
+    // your usual ones first, in the order of the flags
+    COLOUR_ORDER.forEach(c => {
+      const sense = usualKey().find(k => k.c === c);
+      if (sense) { const g = group(sense.name); g.colour = g.colour || c; }
+    });
+    lines.forEach(p => group(feelingOf(p)).lines.push(p));
+    // one only some books have takes the colour they mostly gave it
+    groups.forEach(g => {
+      if (g.colour) return;
+      const count = c => g.lines.filter(p => p.colour === c).length;
+      g.colour = g.lines.map(p => p.colour).sort((a, b) => count(b) - count(a))[0] || '';
+    });
+    return [...groups.values()].sort((a, b) => Number(a.id === 'no flag') - Number(b.id === 'no flag')); // unflagged last
+  }
+
+  // A flag for each feeling. With more than five, the empty ones step aside, and the strip slides.
+  function feelingFlags(groups, chosen, press) {
+    const shown = groups.length > 5 ? groups.filter(g => g.lines.length) : groups;
+    return h('div', { class: `flags${shown.length > 5 ? ' many' : ''}`, role: 'group', 'aria-label': 'Show one feeling' }, shown.map(g => h('button', {
+      type: 'button', class: `flag${g.lines.length ? '' : ' none'}${g.colour ? '' : ' plain-flag'}`, 'data-feeling': g.id, disabled: !g.lines.length, 'aria-pressed': String(chosen === g.id),
+      'aria-label': `${g.name}: ${plural(g.lines.length, 'passage')}`, style: g.colour ? `--postit:${POSTITS[g.colour]}` : '',
+      onclick: () => press(g.id)
+    }, h('i', {}, g.lines.length > 0 && h('em', {}, g.lines.length)), h('span', {}, g.name))));
+  }
+
   function passagesView(page) {
     const all = state.passages.filter(p => findBook(p.bookId)).sort((a, b) => b.date - a.date);
-    const count = colour => all.filter(p => p.colour === colour).length;
-    const colours = [...new Set([...FLAGS, ...all.map(p => p.colour).filter(Boolean)])];
-    if (page.colour && !count(page.colour)) page.colour = '';
-    const list = all.filter(p => !page.colour || p.colour === page.colour);
+    const groups = feelings(all);
+    const chosen = groups.find(g => g.id === page.feeling && g.lines.length);
+    if (!chosen) page.feeling = '';
     return [
       pageHead('Your passages'),
       h('div', { class: 'pad passages-view' },
-        all.length > 0 && h('div', { class: 'flags', role: 'group', 'aria-label': 'Show one colour' }, colours.map(c => {
-          const sense = DEFAULT_KEY.find(k => k[0] === c);
-          return h('button', {
-            type: 'button', class: `flag${count(c) ? '' : ' none'}`, 'data-c': c, disabled: !count(c), 'aria-pressed': String(page.colour === c),
-            'aria-label': `${sense ? sense[1] : c}: ${plural(count(c), 'passage')}`, style: `--postit:${POSTITS[c]}`,
-            onclick: () => { page.colour = page.colour === c ? '' : c; render(); }
-          }, h('i', {}, count(c) > 0 && h('em', {}, count(c))), h('span', {}, sense ? sense[1] : ''));
-        })),
-        list.map(p => {
+        all.length > 0 && feelingFlags(groups, page.feeling, id => { page.feeling = page.feeling === id ? '' : id; render(); }),
+        h('button', { type: 'button', class: 'link center edit-postits', onclick: () => editPostits(page, null) }, 'Edit post-its'),
+        (chosen ? chosen.lines : all).map(p => {
           const book = findBook(p.bookId);
           return h('button', {
             type: 'button', class: 'kept', style: `--postit:${POSTITS[p.colour] || '#cbb894'}`,
             onclick: () => push({ name: 'book', id: book.id, flag: p.colour })
           },
             h('span', { class: 'kept-text' }, p.text),
-            h('small', {}, p.page > 0 ? `${book.title} · page ${p.page}` : book.title));
+            h('small', {}, [p.colour && feelingOf(p), book.title, p.page > 0 && `page ${p.page}`].filter(Boolean).join(' · ')));
         }),
-        !all.length && h('p', { class: 'soft center-text' }, 'Lines you save in your books will be here.'))
+        !all.length && h('p', { class: 'soft center-text' }, 'Lines you save in your books will be here.')),
+      page.postits && postitEditor(page, null)
     ];
   }
 
@@ -2857,30 +2906,28 @@
     shelves: '<path d="M3.5 4h4.3v16H3.5zM9.6 4h4.3v16H9.6zM15.5 5.3l3.9-.9l3.2 14.7l-3.9.9z" fill="currentColor"/>',
     passages: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.200L5 21V4a1 1 0 0 1 1-1z" fill="currentColor"/>',
     log: '<path d="M4 20l1.300-5.200L15.600 4.500a2.200 2.200 0 0 1 3.100 0l.8.8a2.200 2.200 0 0 1 0 3.100L9.200 18.700z" fill="currentColor"/>',
-    add: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+    add: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+    stats: '<g fill="currentColor"><rect x="3.500" y="12" width="4.600" height="8.500" rx="1.200"/><rect x="9.700" y="3.500" width="4.600" height="17" rx="1.200"/><rect x="15.900" y="8.500" width="4.600" height="12" rx="1.200"/></g>'
   };
 
   function switchView(page, next) {
-    Object.assign(page, { view: next, y: 0, out: '', only: '', sheet: null, day: undefined });
+    Object.assign(page, { view: next, y: 0, out: '', only: '', sheet: null, day: undefined, postits: null });
     lastRoute = ''; // start the new view at its top
     render();
   }
 
   function islandBar(page, view) {
-    const streak = streakOf(readingDays());
     const go = next => switchView(page, next);
-    const tab = (id, label, ...inside) => h('button', {
-      type: 'button', class: `bar-${id}${id === 'stats' && streak.today ? ' lit' : ''}`,
-      'aria-current': view === id ? 'page' : null,
-      'aria-label': id === 'stats' ? `Stats. Reading streak: ${plural(streak.current, 'day')}` : null,
-      onclick: () => go(id)
-    }, inside, h('span', {}, label));
+    const tab = (id, label) => h('button', {
+      type: 'button', class: `bar-${id}`, 'aria-current': view === id ? 'page' : null, onclick: () => go(id)
+    }, svg(BAR[id]), h('span', {}, label));
     return h('nav', { class: 'island-bar', 'aria-label': 'Book Island' },
-      tab('shelves', 'Shelves', svg(BAR.shelves)),
-      tab('passages', 'Passages', svg(BAR.passages)),
-      h('button', { type: 'button', class: 'bar-add', 'aria-label': 'Add a book', onclick: () => push({ name: 'book', id: '' }) }, h('i', {}, svg(BAR.add)), h('span', {}, 'Add')),
-      h('button', { type: 'button', class: 'bar-log', onclick: () => { page.sheet = 'log'; render(); } }, svg(BAR.log), h('span', {}, 'Log')),
-      tab('stats', 'Stats', flame(), streak.current > 0 && h('em', {}, streak.current)));
+      tab('shelves', 'Shelves'),
+      tab('passages', 'Passages'),
+      // the one used every day: big, and in the middle
+      h('button', { type: 'button', class: 'bar-log', onclick: () => { page.sheet = 'log'; render(); } }, h('i', {}, svg(BAR.log)), h('span', {}, 'Log')),
+      h('button', { type: 'button', class: 'bar-add', 'aria-label': 'Add a book', onclick: () => push({ name: 'book', id: '' }) }, svg(BAR.add), h('span', {}, 'Add')),
+      tab('stats', 'Stats'));
   }
 
   function nookPage(goal, page) {
@@ -2957,8 +3004,113 @@
 
   /* ---------- post-its: what to hunt for while you read ---------- */
 
-  // A book can have its own key; until then it uses the general one.
-  const keyOf = book => state.keys[Store.slug(book.title)] || DEFAULT_KEY.map(([c, name, look]) => ({ c, name, look }));
+  // A book can have its own meanings; until then it uses your usual ones.
+  const COLOUR_ORDER = Object.keys(POSTITS);
+  const capital = word => word.charAt(0).toUpperCase() + word.slice(1);
+  const builtInKey = () => DEFAULT_KEY.map(([c, name, look]) => ({ c, name, look }));
+  const usualKey = () => (state.postits.length ? state.postits : builtInKey());
+  const keyOf = book => state.keys[Store.slug(book.title)] || usualKey();
+  const sameKey = (a, b) => a.length === b.length && a.every(k => b.some(x => x.c === k.c && x.name === k.name && x.look === k.look));
+
+  // One row a colour. `was` is the colour a meaning came from, so that its passages can follow it.
+  const keyRows = key => COLOUR_ORDER.map(c => {
+    const sense = key.find(k => k.c === c);
+    return { c, was: c, name: sense ? sense.name : '', look: sense ? sense.look : '' };
+  });
+
+  function editPostits(page, book) {
+    const own = book && state.keys[Store.slug(book.title)];
+    page.postits = { scope: own ? 'book' : 'all', usual: keyRows(usualKey()), mine: own ? keyRows(own) : null, open: '', scroll: 0 };
+    render();
+  }
+
+  // The window where you say what each colour means, and move a meaning from one colour to another.
+  function postitEditor(page, book) {
+    const draft = page.postits;
+    const rows = draft.scope === 'book' && draft.mine ? draft.mine : draft.usual;
+    const slug = book && Store.slug(book.title);
+    const own = Boolean(book && state.keys[slug]);
+    const close = () => { page.postits = null; render(); };
+
+    // the passages that follow these meanings: one book's, or every book without its own
+    const follows = passage => {
+      const mine = findBook(passage.bookId);
+      if (!mine) return false;
+      return draft.scope === 'book' ? Store.slug(mine.title) === slug : !state.keys[Store.slug(mine.title)];
+    };
+    const moves = {};
+    rows.forEach(r => { if (r.was !== r.c) moves[r.was] = r.c; });
+    const moving = state.passages.filter(p => follows(p) && moves[p.colour]);
+
+    const swap = (a, b) => {
+      ['name', 'look', 'was'].forEach(k => { [a[k], b[k]] = [b[k], a[k]]; });
+      draft.open = b.c; // show where it went
+      render();
+    };
+
+    const row = r => {
+      const open = draft.open === r.c;
+      const also = h('p', { class: 'small accent' });
+      const twice = () => {
+        const other = r.name.trim() && rows.find(x => x !== r && x.name.trim().toLowerCase() === r.name.trim().toLowerCase());
+        also.textContent = other ? `Also on ${other.c}. Tap a colour to move it instead.` : '';
+        also.hidden = !other;
+      };
+      const name = h('input', { type: 'text', maxlength: 40, placeholder: 'Not used', 'aria-label': `What ${r.c} means` });
+      name.value = r.name;
+      name.addEventListener('input', () => { r.name = name.value; twice(); });
+      const look = h('input', { type: 'text', maxlength: 160, 'aria-label': `What to hunt for with ${r.c}` });
+      look.value = r.look;
+      look.addEventListener('input', () => { r.look = look.value; });
+      twice();
+      return h('div', { class: 'meaning', 'data-c': r.c },
+        h('button', {
+          type: 'button', class: 'postit', style: `--postit:${POSTITS[r.c]}`, 'aria-expanded': String(open), 'aria-label': `${capital(r.c)}: move its meaning or add a note`,
+          onclick: () => { draft.open = open ? '' : r.c; render(); }
+        }),
+        h('div', {},
+          name,
+          also,
+          open && h('div', { class: 'meaning-more' },
+            h('p', { class: 'small soft' }, r.name.trim() ? `Move “${r.name.trim()}” to another colour:` : 'Swap with another colour:'),
+            h('div', { class: 'shade-pick' }, rows.filter(x => x !== r).map(x => h('button', {
+              type: 'button', class: 'shade', style: `--postit:${POSTITS[x.c]}`, 'aria-label': `Move to ${x.c}`, onclick: () => swap(r, x)
+            }))),
+            h('label', {}, 'What to look for', look))));
+    };
+
+    const keep = () => {
+      const key = rows.filter(r => r.name.trim()).map(r => ({ c: r.c, name: r.name.trim().slice(0, 40), look: r.look.trim().slice(0, 160) }));
+      if (draft.scope === 'book') {
+        if (!key.length || sameKey(key, usualKey())) delete state.keys[slug];
+        else state.keys[slug] = key;
+      } else state.postits = !key.length || sameKey(key, builtInKey()) ? [] : key;
+      moving.forEach(p => { p.colour = moves[p.colour]; });
+      if (page.flag && moves[page.flag]) page.flag = moves[page.flag];
+      page.postits = null;
+      save();
+      render();
+    };
+
+    const others = state.books.filter(b => state.keys[Store.slug(b.title)] && Store.slug(b.title) !== slug).length;
+    const layer = popUp('Post-its', close,
+      book && h('div', { class: 'seg two', role: 'group', 'aria-label': 'Which books' }, [['all', 'All my books'], ['book', 'Only this book']].map(([id, label]) => h('button', {
+        type: 'button', 'aria-pressed': String(draft.scope === id), onclick: () => { draft.scope = id; draft.open = ''; render(); }
+      }, label))),
+      h('p', { class: 'small soft' }, 'Change a name, or tap a colour to move its meaning to another one.'),
+      draft.scope === 'all' && own && h('p', { class: 'small soft' }, 'This book has its own post-its, so it keeps them.'),
+      draft.scope === 'all' && others > 0 && h('p', { class: 'small soft' }, `${plural(others, 'book')} with post-its of ${others === 1 ? 'its' : 'their'} own ${others === 1 ? 'keeps' : 'keep'} them.`),
+      h('div', { class: 'meanings' }, rows.map(row)),
+      moving.length > 0 && h('p', { class: 'small accent center-text', 'aria-live': 'polite' }, `${plural(moving.length, 'saved passage')} will move with ${moving.length === 1 ? 'its' : 'their'} meaning.`),
+      h('button', { type: 'button', class: 'cta', onclick: keep }, 'Save'),
+      draft.scope === 'book' && own && h('button', {
+        type: 'button', class: 'link center', onclick: () => { delete state.keys[slug]; page.postits = null; save(); render(); }
+      }, 'Use my usual post-its for this book'));
+    // choosing a colour redraws the window: stay where you were in it
+    layer.addEventListener('scroll', () => { draft.scroll = layer.scrollTop; });
+    afterRender.push(() => { layer.scrollTop = draft.scroll; });
+    return layer;
+  }
 
   // One line per colour:  Book title | colour | sensation | what to look for
   function parseKeys(text) {
@@ -3277,21 +3429,6 @@
       h('button', { type: 'submit', class: 'cta' }, 'Save book'));
   }
 
-  // What each colour means in this book.
-  function meanings(book) {
-    const key = keyOf(book).map(k => ({ ...k }));
-    const keep = () => { state.keys[Store.slug(book.title)] = key; save(); };
-    return h('div', { class: 'meanings' }, key.map(k => {
-      const name = h('input', { type: 'text', maxlength: 40, 'aria-label': `What ${k.c} means` });
-      const look = h('input', { type: 'text', maxlength: 160, 'aria-label': `What to hunt for with ${k.c}` });
-      name.value = k.name;
-      look.value = k.look;
-      name.addEventListener('input', () => { if (name.value.trim()) { k.name = name.value.trim(); keep(); } });
-      look.addEventListener('input', () => { k.look = look.value; keep(); });
-      return h('div', { class: 'meaning' }, h('i', { class: 'postit', style: `--postit:${POSTITS[k.c]}` }), h('div', {}, name, look));
-    }));
-  }
-
   function editBookPage(page) {
     const book = findBook(page.id);
     if (!book) { nav.stack = [{ name: 'goal', id: 'reading' }]; return goalPage(nav.stack[0]); }
@@ -3299,8 +3436,8 @@
       pageHead('Edit'),
       h('div', { class: 'pad' },
         bookForm(book, page),
-        h('h2', {}, 'My post-its'),
-        meanings(book),
+        h('button', { type: 'button', class: 'ghost wide edit-postits', onclick: () => editPostits(page, book) }, 'Edit post-its'),
+        page.postits && postitEditor(page, book),
         h('button', { type: 'button', class: 'link center', onclick: () => push({ name: 'keys' }) }, 'Paste colour keys'),
         h('button', {
           type: 'button', class: 'link center',
@@ -3457,15 +3594,12 @@
           h('span', { class: 'soft small' }, `${when(entry.date)}${goal ? ` · ${goal.name}` : ''}`),
           h('span', {}, s ? s.story || s.title : memory.caption || `You added a ${memory.type} to your journey.`),
           s && s.note && h('span', { class: 'note' }, s.note)),
-        s && h('button', {
-          class: 'remove', 'aria-label': `Remove: ${s.title}`,
-          onclick: () => {
-            if (!confirm('Remove this from your journal?')) return;
-            state.sessions = state.sessions.filter(x => x.id !== s.id);
-            save();
-            render();
-          }
-        }, '×'));
+        s && closeButton(`Remove: ${s.title}`, () => {
+          if (!confirm('Remove this from your journal?')) return;
+          state.sessions = state.sessions.filter(x => x.id !== s.id);
+          save();
+          render();
+        }, 'remove'));
     };
 
     return [
@@ -3590,8 +3724,8 @@
         if (!data) { alert('That file is not a Set Sail backup.'); return; }
         if (!confirm('Replace your journal and goals on this phone with the backup?')) return;
         state = data;
-        save();
-        render();
+        // start afresh, so every part of the app reads the restored data
+        if (save()) location.reload();
       }
     });
     const used = h('p', { class: 'soft small' });
@@ -3648,7 +3782,7 @@
 
   /* ---------- drawing the app ---------- */
 
-  const kitchen = Kitchen.app({ h, svg, state, save, render, push, replace, pop, backButton, keepAwake, avatar, popUp, namedIcon, uid: Store.uid });
+  const kitchen = Kitchen.app({ h, svg, state, save, render, push, replace, pop, backButton, closeButton, keepAwake, avatar, popUp, namedIcon, uid: Store.uid });
 
   const TABS = { today: todayTab, map: mapTab, journal: journalTab, me: meTab };
   const PAGES = {

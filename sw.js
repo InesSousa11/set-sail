@@ -1,5 +1,5 @@
 // Lets the app open with no internet. Online it always fetches the newest files.
-const CACHE = 'set-sail-v46';
+const CACHE = 'set-sail-v47';
 const FILES = [
   './', 'index.html', 'styles.css', 'content.js', 'voyages.js', 'store.js', 'film.js', 'map.js', 'covers.js', 'icons.js', 'appicons.js', 'homescreen.js', 'cozy.js', 'bookshelf.js', 'kitchen.js', 'app.js', 'manifest.webmanifest',
   'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
@@ -8,7 +8,6 @@ const FILES = [
   ...['hummus', 'hummus-tall', 'shrimp', 'newyear'].map(n => `art/food/${n}.jpg`),
   ...['chickpeas', 'tahini', 'lemon', 'garlic', 'oil', 'cumin', 'paprika', 'carrot', 'salt', 'pastry', 'tuna', 'corn', 'peas', 'flour', 'milk', 'butter', 'cheese', 'onion', 'egg'].map(n => `art/food/ing/${n}.jpg`),
   ...['pastry', 'tuna', 'corn', 'peas', 'flour', 'milk', 'butter', 'cheese'].map(n => `art/food/lidl/${n}.jpg`),
-  'fonts/urbanist.woff2', 'fonts/caslon-700.woff2', 'fonts/caslon-italic.woff2',
   ...['activities', 'objects', 'people', 'nature', 'food', 'travel', 'faces', 'symbols', 'flags'].map(n => `icons/${n}.json`)
 ];
 

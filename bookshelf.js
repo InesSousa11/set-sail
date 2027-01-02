@@ -16,6 +16,13 @@ const Bookshelf = (() => {
     return node;
   }
 
+  // the app's one close button
+  function cross(close) {
+    const button = el('button', { type: 'button', class: 'round close bs-close', 'aria-label': 'Put it back', onclick: close });
+    button.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${CROSS}</svg>`;
+    return button;
+  }
+
   // The front of a book: its cover, or its name on a plain one.
   const front = book => el('span', { class: 'bs-cover', style: `--c:${book.colour}` },
     book.cover ? el('img', { src: book.cover, alt: '' })
@@ -67,7 +74,7 @@ const Bookshelf = (() => {
       const veil = el('div', { class: 'bs-veil', onclick: putBack });
       const stage = el('div', { class: 'bs-stage', onclick: e => { if (e.target === stage) putBack(); } }, big);
       const layer = el('div', { class: 'bs-out', role: 'dialog', 'aria-label': book.title }, veil,
-        el('button', { type: 'button', class: 'round bs-close', 'aria-label': 'Put it back', onclick: putBack }, '✕'),
+        cross(putBack),
         stage, card);
       const keep = e => e.preventDefault(); // the shelf behind stays where it is
       layer.addEventListener('touchmove', keep, { passive: false });

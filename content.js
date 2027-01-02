@@ -37,6 +37,9 @@ const STARTERS = [
   ['Languages', 'globe with meridians', 'mind'], ['Running', 'person running', 'movement'], ['Swimming', 'person swimming', 'movement'], ['Gardening', 'potted plant', 'hands']
 ];
 
+// The one cross used wherever something closes, drawn to the size of the back arrow.
+const CROSS = '<path d="M5.5 5.5l13 13M18.5 5.5l-13 13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>';
+
 // Post-it flags, in the bright colours and the order of a flag holder. A book can have its own meanings.
 const POSTITS = { pink: '#ff4d8f', yellow: '#e6ee2e', green: '#5ecf3a', blue: '#3a95d3', orange: '#ff7b2c', purple: '#a98ce0', red: '#f26a5c' };
 const FLAGS = ['pink', 'yellow', 'green', 'blue', 'orange']; // purple and red only show if a key uses them

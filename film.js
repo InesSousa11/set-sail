@@ -33,7 +33,9 @@ const Film = (() => {
     const card = el('div', 'film-card');
     const caption = el('div', 'film-caption');
     const count = el('span', '', `${items.length} ${items.length === 1 ? 'memory' : 'memories'}`);
-    const close = el('button', 'film-button', 'Close');
+    const close = el('button', 'round close');
+    close.setAttribute('aria-label', 'Close');
+    close.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${CROSS}</svg>`;
     const start = el('button', 'film-button primary', 'Play');
     const next = el('button', 'film-button', 'Next');
     const save = el('button', 'film-button', 'Make one video');

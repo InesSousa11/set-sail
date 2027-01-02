@@ -113,7 +113,7 @@ const Kitchen = (() => {
 
   // `kit` is what the rest of the app lends: its helpers and your saved data.
   function app(kit) {
-    const { h, svg, state, save, render, push, replace, pop, backButton, keepAwake, avatar, popUp, namedIcon, uid } = kit;
+    const { h, svg, state, save, render, push, replace, pop, backButton, closeButton, keepAwake, avatar, popUp, namedIcon, uid } = kit;
 
     const mine = () => [...state.kitchen.recipes].sort((a, b) => b.added - a.added);
     const all = () => [...mine(), ...BUILT_IN];
@@ -421,7 +421,7 @@ const Kitchen = (() => {
       return [h('div', { class: 'ck' }, title('Shopping list'),
         !recipes.length && h('p', { class: 'ck-empty' }, 'Open a recipe and press “Add to shopping list”.'),
         recipes.map(r => h('div', { class: 'ck-line' }, h('span', {}, h('b', {}, r.name), h('small', {}, 'On the list')),
-          h('button', { type: 'button', class: 'ck-x', 'aria-label': `Take ${r.name} off the list`, onclick: () => toggle(state.kitchen.list, r.id) }, '✕'))),
+          closeButton(`Take ${r.name} off the list`, () => toggle(state.kitchen.list, r.id), 'ck-x'))),
         items.size > 0 && h('p', { class: 'ck-hint' }, 'Press a picture to see it large. Press the name once it is in your basket.'),
         items.size > 0 && h('ul', { class: 'ck-basket' }, [...items].map(([key, i]) => {
           const [words, buy] = LIDL[i.picture] || ['', ''];

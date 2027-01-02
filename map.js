@@ -559,7 +559,8 @@ const SeaMap = (() => {
     const closeCard = () => holder.querySelector('.place-card')?.remove();
     function card(title, lines, action) {
       closeCard();
-      const close = el('button', { class: 'card-close', 'aria-label': 'Close', onclick: closeCard }, '×');
+      const close = el('button', { class: 'round close card-close', 'aria-label': 'Close', onclick: closeCard });
+      close.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${CROSS}</svg>`;
       const go = action && el('button', { class: 'cta', onclick: action[1] }, action[0]);
       holder.append(el('div', { class: 'place-card', role: 'dialog', 'aria-label': title }, close, el('b', {}, title), lines.map(([text, colour]) => el('p', colour ? { style: `color:${colour}` } : {}, text)), go));
       return go || close;
